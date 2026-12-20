@@ -895,6 +895,7 @@ uint8_t g_kids;
 
 void nav_kids(void)
 {
+    g_cfg.kids |= g_kids;                 /* (the Settings row is g_kids: Off after the parent exit, one press is on, saved) */
     g_kids = g_cfg.kids;
     if (g_kids) {
         g_idle = 0;
@@ -1091,12 +1092,14 @@ void nav_live_now(void)
 
 void nav_tick(void)
 {
-    uint32_t now = time_ms();
+    uint32_t now;
     const page_t *p = nav_top();
     hdr_t h;
 
     if (g_kids)
-        ap_kids_tick();                   /* (the parent exit is there: MENU held in the layer) */
+        ap_kids_tick();                   /* (the parent exit is there: MENU held in the layer; it renews s_layer_at,
+                                           * so `now` comes after it: before, a ms in between closed the layer) */
+    now = time_ms();
     if (s_layer_at && now - s_layer_at >= 2000u) {
         s_layer_at = 0;
         frame_layer(NULL);

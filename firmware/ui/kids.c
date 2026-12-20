@@ -28,6 +28,7 @@
 #include "audio/audio.h"
 #include "drivers/clock.h"
 #include "drivers/bt_jieli.h"
+#include "drivers/board.h"
 #include "drivers/display.h"
 #include "services/config.h"
 #include "services/dirlist.h"
@@ -80,6 +81,12 @@
 #define BAT_X 289                        /* the battery icon: 23 x 10 at the top right */
 #define BAT_Y 5
 #define BAR_H 20                         /* the parent exit's bar (the header's rows) */
+#define OV_HEADPHONES 1                  /* the full-screen moments (s_ovk) */
+#define OV_CHARGING 2
+#define OV_SHAKE 3
+
+int ap_cable(void);                      /* startup/ap_ui.c: a cable is in */
+extern const page_t pg_cable;            /* ui/screens.c: the USB question */
 
 static uint8_t s_n;                      /* cards */
 static uint8_t s_sel;                    /* the card in the middle */
@@ -97,6 +104,12 @@ static uint8_t s_bat;                    /* the battery icon as drawn: segments 
 static uint16_t s_sig;                   /* what the screen shows of the player: state and track (kids_tick) */
 static uint8_t s_sv;                     /* the saver: bit 0 showing, bit 1 its waking key is still down (eaten) */
 static uint32_t s_ssig;                  /* what it shows: state, track, battery step, minute */
+static uint32_t s_known, s_empty;        /* per card: looked at for songs / has none (read again with the listing) */
+static uint32_t s_at;                    /* the moment s_ovk began */
+static uint32_t s_jk_at;                 /* the headphones were last seen in */
+static uint8_t s_ovk, s_ovs;             /* the moment on screen (0 none) and the step it shows */
+static uint8_t s_pst, s_vb;              /* the player state and the cable as the last tick saw them */
+static uint8_t s_found;                  /* card_audio's: a song was seen */
 
 /* A dashed line of len px along x (horizontal) or y, LINE px thick. */
 OVL_TEXT(kids) static void dashed(int x, int y, int len, int horizontal, uint16_t c)
@@ -201,6 +214,7 @@ OVL_TEXT(kids) static void cards_need(void)
     s_n = (uint8_t)k;
     s_gen = g_dl_gen;
     s_ok = 1;
+    s_known = s_empty = 0;
     if (s_sel >= s_n)
         s_sel = 0;
     log_printf("kids: %d cards", k);
@@ -301,12 +315,12 @@ OVL_TEXT(kids) static void card_at(int idx, int x, int y, int dim, int paused)
 
 /* A disc of diameter d (arg bits 0..6) in accent, with a white play triangle when arg bit 7 is set
  * (9 x 11 on the 24 px badge, 16 x 20 on the 48 px one). Bits 8..9: the colour, 0 accent,
- * 1 text_dim, 2 divider. Outside the disc nothing is written. */
+ * 1 text_dim, 2 divider, 3 surface. Outside the disc nothing is written. */
 OVL_TEXT(kids) static void disc_band(const display_band_t *b)
 {
     int d = (int)(b->arg & 127u), tri = (int)(b->arg >> 7 & 1u), col = (int)(b->arg >> 8 & 3u);
     int big = d > 30, tw = big ? 16 : 9, th = big ? 20 : 11, tx = (d - tw) / 2, ty = (d - th) / 2;
-    uint16_t c = col == 0 ? T->accent : col == 1 ? T->text_dim : T->divider;
+    uint16_t c = col == 0 ? T->accent : col == 1 ? T->text_dim : col == 2 ? T->divider : T->surface;
 
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
@@ -706,7 +720,7 @@ OVL_TEXT(kids) static int in_rr(int x, int y, int w, int h, int r)
     return ex * ex + ey * ey <= 4 * r * r;
 }
 
-/* The empty battery's outline: 108 x 56, 6 px thick, radius 10 (arg unused). */
+/* The battery's outline: 108 x 56, 6 px thick, radius 10; arg 0 danger (empty), 1 success (charging). */
 OVL_TEXT(kids) static void batt_band(const display_band_t *b)
 {
     for (int y = b->ya; y <= b->yb; y++) {
@@ -717,7 +731,7 @@ OVL_TEXT(kids) static void batt_band(const display_band_t *b)
             int lx = x - b->x0;
 
             if (in_rr(lx, ly, 108, 56, 10) && !in_rr(lx - 6, ly - 6, 96, 44, 4))
-                row[x] = T->danger;
+                row[x] = b->arg ? T->success : T->danger;
         }
     }
 }
@@ -781,6 +795,204 @@ OVL_TEXT(kids) int kids_off(int battery)
     return 1;
 }
 
+/* ---- moments: headphones out, charging, a card without songs ------------------------------------ */
+
+/* Does the segment s (x1, y1, x2, y2 in quarter pixels) pass within sqrt(r2) of (px, py)? No division. */
+OVL_TEXT(kids) static int seg_near(int px, int py, const uint8_t *s, int r2)
+{
+    int dx = s[2] - s[0], dy = s[3] - s[1], ex = px - s[0], ey = py - s[1];
+    int l = dx * dx + dy * dy, t = ex * dx + ey * dy;
+    int64_t cross;
+
+    if (t <= 0)
+        return ex * ex + ey * ey <= r2;
+    if (t >= l) {
+        ex = px - s[2];
+        ey = py - s[3];
+        return ex * ex + ey * ey <= r2;
+    }
+    cross = ex * dy - ey * dx;
+    return cross * cross <= (int64_t)r2 * l;
+}
+
+/* The whole screen 65 % black (what is already drawn, mixed toward black). */
+OVL_TEXT(kids) static void dim_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+
+        for (int x = b->cx0; x <= b->cx1; x++)
+            row[x] = blend(row[x], 0, 11);
+    }
+}
+
+/* Headphones, white, 48 x 48: a headband arc (5 px) and two rounded ear cups. */
+OVL_TEXT(kids) static void phones_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+        int ly = y - b->y0, dy = 2 * ly - 45;
+
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            int lx = x - b->x0, dx = 2 * lx - 47, d2 = dx * dx + dy * dy;
+
+            if ((ly <= 24 && d2 <= 42 * 42 && d2 >= 32 * 32) || in_rr(lx - 2, ly - 24, 12, 20, 5) ||
+                in_rr(lx - 34, ly - 24, 12, 20, 5))
+                row[x] = 0xFFFF;
+        }
+    }
+}
+
+/* An empty box, 28 x 28: an isometric cube with its lid open, 2.5 px strokes in text_dim. Segments in
+ * quarter pixels: the opening's rhombus, three edges down, the bottom's two. */
+static const uint8_t k_box[9][4] OVL_RODATA(kids) = {
+    { 56, 12, 100, 34 }, { 100, 34, 56, 56 }, { 56, 56, 12, 34 }, { 12, 34, 56, 12 },
+    { 12, 34, 12, 78 }, { 100, 34, 100, 78 }, { 56, 56, 56, 100 }, { 12, 78, 56, 100 }, { 56, 100, 100, 78 } };
+
+OVL_TEXT(kids) static void box_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+
+        for (int x = b->cx0; x <= b->cx1; x++)
+            for (int i = 0; i < 9; i++)
+                if (seg_near(4 * (x - b->x0) + 2, 4 * (y - b->y0) + 2, k_box[i], 25)) {
+                    row[x] = T->text_dim;
+                    break;
+                }
+    }
+}
+
+/* The charging bolt, 22 x 52 at (134, 52) in white with a 3 px outline in the background: the box's
+ * corners in quarter pixels, from (134, 52); the band begins 3 px before that for the outline. */
+static const uint8_t k_bolt_pt[7][2] OVL_RODATA(kids) = { { 44, 0 }, { 88, 0 }, { 60, 76 }, { 88, 76 }, { 20, 208 }, { 32, 116 }, { 0, 116 } };
+
+OVL_TEXT(kids) static void bolt_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            int px = 4 * (x - 134) + 2, py = 4 * (y - 52) + 2, in = 0, near = 0;
+
+            for (int i = 0; i < 7; i++) {
+                const uint8_t *p = k_bolt_pt[i], *q = k_bolt_pt[(i + 1) % 7];
+                uint8_t s[4] = { p[0], p[1], q[0], q[1] };
+                int dy = q[1] - p[1], dx = q[0] - p[0];
+
+                if ((p[1] > py) != (q[1] > py) && (dy > 0 ? dx * (py - p[1]) > (px - p[0]) * dy :
+                                                             dx * (py - p[1]) < (px - p[0]) * dy))
+                    in ^= 1;
+                near |= seg_near(px, py, s, 144);
+            }
+            if (in)
+                row[x] = 0xFFFF;
+            else if (near)
+                row[x] = T->background;
+        }
+    }
+}
+
+/* The charging screen: the battery outline and tip, three segments lit one by one up to the level (a
+ * step every 500 ms), the bolt over it. */
+OVL_TEXT(kids) static void charge_draw(void)
+{
+    int lit = 1 + (int)s_ovs, segs = (s_bat & 3) + 1;
+
+    display_custom(100, 55, 207, 110, batt_band, 1, 0);
+    ui_fill(212, 73, 10, 20, T->success);
+    for (int i = 0; i < 3; i++)
+        ui_fill(114 + 28 * i, 69, 22, 28, i < lit && i < segs ? T->success : T->surface);
+    display_custom(131, 49, 158, 106, bolt_band, 0, 0);
+}
+
+/* Over the screen: it dimmed, a big headphones badge. */
+OVL_TEXT(kids) static void phones_draw(void)
+{
+    display_custom(0, 0, DISPLAY_W - 1, DISPLAY_H - 1, dim_band, 0, 0);
+    disc_at(120, 45, 80, 0, 0);
+    display_custom(136, 61, 183, 108, phones_band, 0, 0);
+}
+
+OVL_TEXT(kids) static int audio_cb(void *u, const char *name, const fs_ref_t *r)
+{
+    if (!(r->flags & FS_REF_DIR) && name[0] != '.' && dirlist_kind(name))
+        s_found = 1;
+    return s_found;
+}
+
+/* Does card idx have no song? Looked at once per card (the folder's own entries, as the card's start
+ * takes them), remembered until the listing is read again. */
+OVL_TEXT(kids) static int card_empty(int idx)
+{
+    if (!(s_known >> idx & 1u)) {
+        char path[160];
+
+        snprintf(path, sizeof path, CARDS_DIR "/%s", dirlist_name(idx));
+        s_found = 0;
+        fs_scan(path, audio_cb, NULL);
+        s_known |= 1u << idx;
+        if (!s_found)
+            s_empty |= 1u << idx;
+    }
+    return (int)(s_empty >> idx & 1u);
+}
+
+/* A moment begins: the screen shows it for its time (kids_tick takes it off). */
+OVL_TEXT(kids) static void ov_start(int kind)
+{
+    s_ovk = (uint8_t)kind;
+    s_ovs = 0;
+    s_at = time_stamp(time_ms());
+    ui_invalidate_all();
+}
+
+/* Every tick: the moments' triggers and clock. Headphones out: the player went from playing to paused
+ * with the jack empty, the plug seen within 2 s (ap_ui.c's debounce lags the jack; our own pause, with a
+ * plug in, does not count). The cable in: charging, for 5 s. The shake: five steps of 60 ms. */
+OVL_TEXT(kids) static void ov_tick(void)
+{
+    int st = pstate(), j = board_jack(), vb = power_battery()->vbus != 0;
+    uint32_t t, per, step;
+
+    if (j)
+        s_jk_at = time_stamp(time_ms());
+    if (s_pst == 1 && st == 2 && !j && s_jk_at && time_ms() - s_jk_at < 2000u)
+        ov_start(OV_HEADPHONES);
+    if (vb && !s_vb)
+        ov_start(OV_CHARGING);
+    s_pst = (uint8_t)st;
+    s_vb = (uint8_t)vb;
+    if (!s_ovk)
+        return;
+    t = time_ms() - s_at;
+    if (t >= (s_ovk == OV_HEADPHONES ? 3000u : s_ovk == OV_CHARGING ? 5000u : 300u)) {
+        s_ovk = 0;
+        ui_invalidate_all();
+        return;
+    }
+    per = s_ovk == OV_CHARGING ? 500u : s_ovk == OV_SHAKE ? 60u : 3000u;
+    step = t / per;
+    if (s_ovk == OV_CHARGING && step > 2)
+        step = 2;
+    if (step != s_ovs) {
+        s_ovs = (uint8_t)step;
+        if (s_ovk == OV_CHARGING)
+            ui_invalidate(100, 49, 222, 115);
+        else
+            ui_invalidate_all();
+    }
+}
+
+/* How long the parent has held what leaves kids mode in the layer: MENU (exit), or PLAY (the USB
+ * question) when a cable is in. */
+OVL_TEXT(kids) static uint32_t exit_held(void)
+{
+    uint32_t m = input_held_ms(KEY_MENU), p = ap_cable() ? input_held_ms(KEY_SELECT) : 0;
+
+    return m > p ? m : p;
+}
+
 /* 1 when drawn; 0 when a page of the normal UI is on top (it draws itself). */
 OVL_TEXT(kids) int kids_draw(void)
 {
@@ -798,7 +1010,9 @@ OVL_TEXT(kids) int kids_draw(void)
         return 1;                        /* (the computer has the disk) */
     if (s_card && !queue_count())
         s_card = 0;
-    if (s_card) {
+    if (s_ovk == OV_CHARGING) {
+        charge_draw();
+    } else if (s_card) {
         card_screen();
     } else if (!s_n) {
         no_cards();
@@ -815,17 +1029,26 @@ OVL_TEXT(kids) int kids_draw(void)
             if (is_playing(r))
                 disc_at(DISPLAY_W - 72 + 6, CAR_Y + 6, 24, 1, 0);      /* (only 72 px of it show: the badge at its left) */
         }
-        card_at(s_sel, CARD_X, CAR_Y, 0, 0);
-        if (is_playing(s_sel))
-            disc_at(CARD_X + 84, CAR_Y + 6, 24, 1, 0);
+        static const int8_t shake[5] = { 6, -6, 4, -4, 0 };
+        int e = card_empty(s_sel), x = CARD_X + (s_ovk == OV_SHAKE ? shake[s_ovs < 5 ? s_ovs : 4] : 0);
+
+        card_at(s_sel, x, CAR_Y, 0, e);
+        if (e) {                         /* no songs: the cover dimmed, an empty box on a disc */
+            disc_at(x + 32, CAR_Y + 32, 48, 0, 3);
+            display_custom(x + 42, CAR_Y + 42, x + 69, CAR_Y + 69, box_band, 0, 0);
+        } else if (is_playing(s_sel)) {
+            disc_at(x + 84, CAR_Y + 6, 24, 1, 0);
+        }
         label(&font_m13, 40, NAME_Y, DISPLAY_W - 80, 1, dirlist_name(s_sel), T->text);
         display_custom((DISPLAY_W - w) / 2, DOT_Y, (DISPLAY_W - w) / 2 + w - 1, DOT_Y + DOT_H - 1, dots_band,
                        (uint32_t)s_sel, 0);
     }
+    if (s_ovk == OV_HEADPHONES)
+        phones_draw();
     if (s_vol_at && time_ms() - s_vol_at < VOL_MS)
         vol_band();
-    if (s_layer_at) {                    /* the parent exit: a bar over the top, MENU's hold filling it */
-        uint32_t held = input_held_ms(KEY_MENU);
+    if (s_layer_at) {                    /* the parent's bar over the top, MENU's or PLAY's hold filling it */
+        uint32_t held = exit_held();
 
         ui_fill(0, 0, DISPLAY_W, BAR_H, T->keybar_bg);
         ui_fill(0, BAR_H - 2, (int)((held < PARENT_EXIT_MS ? held : PARENT_EXIT_MS) * DISPLAY_W / PARENT_EXIT_MS), 2,
@@ -884,6 +1107,10 @@ OVL_TEXT(kids) int kids_key(const input_event_t *ev)
         s_sv = ev->gesture == IG_TAP || ev->gesture == IG_RELEASE ? 0 : 2;
         return 1;
     }
+    if (s_ovk && s_ovk != OV_SHAKE) {    /* any key ends the headphones' or the charging screen */
+        s_ovk = 0;
+        ui_invalidate_all();
+    }
     if (ev->gesture == IG_CHORD) {       /* VOL+ then VOL-: the first press's step undone (nav_key's, as the
                                           * pages': the volume it had, whatever the cap did to it) */
         if (s_vol_at && ev->t_ms - s_vol_t < 600u)
@@ -916,6 +1143,10 @@ OVL_TEXT(kids) int kids_key(const input_event_t *ev)
     if (ev->key == KEY_SELECT) {
         if (!s_n || !s_ok)
             return 1;
+        if (!s_card && card_empty(s_sel)) {      /* no songs: the card shakes its head */
+            ov_start(OV_SHAKE);
+            return 1;
+        }
         st = pstate();
         if (s_card && st) {
             if (st == 1)
@@ -974,14 +1205,15 @@ OVL_TEXT(kids) static void follow(void)
     }
 }
 
-/* The parent exit: the shortcut layer is up (VOL+ held, then VOL-) and MENU is held for 3 s. The layer
- * would close after 2 s: it stays while MENU is down. The bar's fill grows every 100 ms. */
+/* The parent exit: the shortcut layer is up (VOL+ held, then VOL-) and MENU is held for 3 s (or PLAY, with
+ * a cable in: the USB question). The layer would close after 2 s: it stays while the key is down. The bar's fill grows every 100 ms. */
 OVL_TEXT(kids) void kids_tick(void)
 {
-    uint32_t held = input_held_ms(KEY_MENU);
+    uint32_t held = exit_held();
     uint8_t step = (uint8_t)(!s_layer_at ? 0 : held < PARENT_EXIT_MS ? held / 100u : PARENT_EXIT_MS / 100u);
 
     saver_tick();
+    ov_tick();
     if (s_sv & 1)
         return;                          /* (the saver redraws itself) */
     follow();
@@ -1004,6 +1236,12 @@ OVL_TEXT(kids) void kids_tick(void)
         return;
     s_layer_at = 0;
     frame_layer(NULL);
+    if (input_held_ms(KEY_MENU) < PARENT_EXIT_MS) {      /* PLAY held: the cable question, for the parent */
+        log_printf("kids: cable question");
+        nav_push(&pg_cable, 0);
+        ui_invalidate_all();
+        return;
+    }
     power_saver(0, 0);
     g_kids = 0;                          /* (g_cfg.kids stays: kids mode again at the next power-on) */
     g_idle = 0;

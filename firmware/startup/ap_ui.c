@@ -1113,7 +1113,7 @@ static int cable_connected(void)
         cable_mode(2);
         return 0;
     }
-    if (g_cfg.usb == CFG_USB_ASK) {
+    if (g_cfg.usb == CFG_USB_ASK && !g_kids) {      /* (kids mode: charge, the parent asks with PLAY held in the layer) */
         extern const page_t pg_cable;
 
         power_screen(1);
@@ -1122,7 +1122,7 @@ static int cable_connected(void)
         nav_push(&pg_cable, 0);
         return 1;
     }
-    cable_mode(g_cfg.usb == CFG_USB_DISK ? 0 : g_cfg.usb == CFG_USB_DAC ? 1 : 2);
+    cable_mode(g_kids ? 2 : g_cfg.usb == CFG_USB_DISK ? 0 : g_cfg.usb == CFG_USB_DAC ? 1 : 2);
     return 0;
 }
 
