@@ -691,7 +691,7 @@ OVL_TEXT(kids) int kids_key(const input_event_t *ev)
     } else if (s_card) {
         int p = queue_pos();
 
-        if (ev->key == KEY_MENU)
+        if (ev->key == KEY_BACK)         /* (BACK = next, as in the carousel) */
             go_to(p + 1 < queue_count() ? queue_next_pos() : -1);
         else
             go_to(p > queue_first() ? queue_prev_pos() : -1);

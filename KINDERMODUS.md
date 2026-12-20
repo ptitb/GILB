@@ -25,9 +25,9 @@ Niet in deze versie: dag en nacht, favorietenknop.
 
 | Knop | Carrousel | Kaartscherm |
 |---|---|---|
-| BACK | Volgende kaart | Vorig nummer (op het eerste nummer: niets) |
+| BACK | Volgende kaart | Volgend nummer (op het laatste nummer: niets) |
 | BACK vasthouden | | Terug naar de carrousel, de muziek speelt door |
-| MENU | Vorige kaart | Volgend nummer |
+| MENU | Vorige kaart | Vorig nummer (op het eerste nummer: niets) |
 | PLAY | Kaart vanaf het begin, naar het kaartscherm (de kaart die al speelt: terug naar het kaartscherm) | Pauze / verder |
 | VOL+ / VOL- | Volume tot de limiet | Volume tot de limiet |
 | POWER | Tik: scherm aan/uit; 2 s: uit (geen power-menu) | Hetzelfde |
