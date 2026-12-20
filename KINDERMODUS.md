@@ -16,7 +16,8 @@ Ontwerp: Figma, pagina "UI design" in [Snowsky ECHO Mini](https://www.figma.com/
 3. **Kaartscherm:** PLAY in de carrousel start de kaart vanaf het begin en opent het kaartscherm: de cover links, rechts de tekst en een stip per nummer (bij meer dan 12 een balkje), onderaan een voortgangsbalk met de tijden.
 4. **Volume:** VOL+ en VOL- tot een maximum dat de ouder instelt.
 5. **Afgeschermd:** de normale GILB (instellingen, bibliotheek, mappen) alleen via een knopcombinatie.
-6. **Rustig scherm:** grote plaatjes en symbolen, geen lijsten. Tekst alleen voor de kaart: de naam onder de cover in de carrousel; op het kaartscherm (cover links) de kaartnaam, de titel van het nummer (maximaal twee regels), nummer x / y en de verstreken en resterende tijd. In Retro het pixel-lettertype.
+6. **Batterij:** rechtsboven een icoon in drie stappen: vol (70 % of meer), half (30 tot 69 %), bijna leeg (onder 30 %, rood); aan de kabel groen met een bliksem.
+7. **Rustig scherm:** grote plaatjes en symbolen, geen lijsten. Tekst alleen voor de kaart: de naam onder de cover in de carrousel; op het kaartscherm (cover links) de kaartnaam, de titel van het nummer (maximaal twee regels), nummer x / y en de verstreken en resterende tijd. In Retro het pixel-lettertype.
 
 Niet in deze versie: dag en nacht, favorietenknop.
 
@@ -57,7 +58,7 @@ kids_vol_max=-20        # maximaal volume in dB, -90..0 (alleen hier in te stell
 | 3 | Carrousel met covers, bladeren, balkje voor de ouder | klaar (overlay 1624 B) |
 | 4 | Kaartscherm: stippen, vorig/volgend nummer, BACK vasthouden terug; PLAY start de kaart; USB-vraag zichtbaar; tekst (naam, titel, x / y, tijd) | klaar (core A 3116 B vrij, overlay 4068 B) |
 | 5 | Volume met maximum, ook met het scherm uit; volumeband; titel als de kaart klaar is | klaar (core A 3560 B vrij, overlay 4672 B) |
-| 5b | Batterij rechtsboven in drie stappen | bezig |
+| 5b | Batterij rechtsboven in drie stappen; carrousel 3 px lager | klaar (overlay 5084 B) |
 | 6 | `HIFIEC90.IMG` bouwen en testen op de speler | |
 
 ## Bouwen en testen (macOS)

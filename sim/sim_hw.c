@@ -215,10 +215,17 @@ int power_poll(int playing, int usb_session)
     return POWER_NONE;
 }
 
+int g_sim_pct10 = 1000, g_sim_vbus;     /* the script's "battery" command */
+
 const power_battery_t *power_battery(void)
 {
-    static const power_battery_t b = { .mv = 4100, .pct10 = 1000, .level = 4 };
+    static power_battery_t b;
 
+    b.mv = 4100;
+    b.pct10 = (uint16_t)g_sim_pct10;
+    b.level = 4;
+    b.vbus = g_sim_vbus != 0;
+    b.full = g_sim_vbus == 2;
     return &b;
 }
 

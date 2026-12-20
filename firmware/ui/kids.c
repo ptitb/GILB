@@ -40,8 +40,8 @@
 
 #define CARD_X 104
 #define CARD_Y 20                        /* the empty card's */
-#define CAR_Y 14                         /* the carousel's cards */
-#define NAME_Y 131                       /* the card name under the selected one: its box's top */
+#define CAR_Y 17                         /* the carousel's cards */
+#define NAME_Y 134                       /* the card name under the selected one: its box's top */
 #define CARD_S 112                       /* the card is square */
 #define DASH_ON 8
 #define DASH_PERIOD 14
@@ -51,12 +51,13 @@
 #define COVER_NAME "cover112.rgb"
 #define MAX_CARDS 24
 #define DIM_A 11                         /* a dimmed card: 11/32 (35 %) card, the rest background */
-#define DOT_Y 156
+#define DOT_Y 159
 #define DOT_H 6
 #define SCREEN_X 12                      /* the card screen's cover */
 #define SCREEN_Y 12
 #define COL_X 136                        /* its text column */
 #define COL_W 172
+#define NAME_W 148                       /* the card name's: it ends before the battery icon */
 #define TDOT_Y 108                       /* its track dots (the current one 2 px higher), or the bar (110) */
 #define PROG_X 12
 #define PROG_Y 138
@@ -68,6 +69,8 @@
 #define VOL_Y 128                        /* the volume band: y 128..169, ten 14 x 12 steps */
 #define VOL_MS 2000u
 #define VOL_LOW (-60)                    /* the bottom of Now Playing's volume bar */
+#define BAT_X 289                        /* the battery icon: 23 x 10 at the top right */
+#define BAT_Y 5
 #define BAR_H 20                         /* the parent exit's bar (the header's rows) */
 
 static uint8_t s_n;                      /* cards */
@@ -82,6 +85,7 @@ static uint16_t s_dur;                   /* the length of the track last played,
 static uint32_t s_vol_at;                /* the volume band is up since (time_stamp), 0 = off */
 static uint32_t s_vol_t;                 /* the last VOL press (ev->t_ms) and the volume before it, for the chord */
 static int16_t s_vol_was;
+static uint8_t s_bat;                    /* the battery icon as drawn: segments - 1 | cable << 2 */
 static uint16_t s_sig;                   /* what the screen shows of the player: state and track (kids_tick) */
 
 /* A dashed line of len px along x (horizontal) or y, LINE px thick. */
@@ -113,6 +117,45 @@ OVL_TEXT(kids) static void pill(int x, int y, int w, uint16_t c)
 {
     ui_fill(x + 1, y, w - 2, PROG_H, c);
     ui_fill(x, y + 1, w, PROG_H - 2, c);
+}
+
+/* ---- the battery ------------------------------------------------------------------------------ */
+
+/* The lightning bolt: per row the first and last column of its 6 x 9 shape. */
+static const uint8_t k_bolt[9][2] OVL_RODATA(kids) = { {3, 5}, {2, 4}, {1, 3}, {0, 5}, {0, 5}, {2, 4}, {1, 3}, {0, 2}, {0, 1} };
+
+/* What the icon shows: segments - 1 (70 % and up 3, 30 % and up 2, else 1) | cable (vbus: charging or full) << 2. */
+OVL_TEXT(kids) static uint8_t bat_state(void)
+{
+    const power_battery_t *b = power_battery();
+
+    return (uint8_t)((b->pct10 >= 700 ? 2 : b->pct10 >= 300 ? 1 : 0) | (b->vbus ? 4 : 0));
+}
+
+OVL_TEXT(kids) static void bat_draw(void)
+{
+    int segs = (s_bat & 3) + 1, cable = s_bat >> 2;
+    uint16_t c = cable ? T->success : segs == 1 ? T->danger : T->text_dim;
+    int x = BAT_X, y = BAT_Y;
+
+    ui_fill(x + 1, y, 18, 1, c);                       /* the 20 x 10 body, 1 px, corners cut */
+    ui_fill(x + 1, y + 9, 18, 1, c);
+    ui_fill(x, y + 1, 1, 8, c);
+    ui_fill(x + 19, y + 1, 1, 8, c);
+    ui_fill(x + 21, y + 3, 2, 4, c);                   /* the tip */
+    for (int i = 0; i < segs; i++)
+        ui_fill(x + 3 + 5 * i, y + 3, 4, 4, c);
+    if (!cable)
+        return;
+    for (int pass = 0; pass < 2; pass++) {             /* the bolt: its shape in the background 8 times round, then in colour */
+        for (int d = 0; d < (pass ? 1 : 9); d++) {
+            int ox = pass ? 0 : d % 3 - 1, oy = pass ? 0 : d / 3 - 1;
+
+            for (int r = 0; r < 9; r++)
+                ui_fill(x + 7 + k_bolt[r][0] + ox, y + r + oy, k_bolt[r][1] - k_bolt[r][0] + 1, 1,
+                        pass ? T->success : T->background);
+        }
+    }
 }
 
 /* ---- the cards -------------------------------------------------------------------------------- */
@@ -455,7 +498,7 @@ OVL_TEXT(kids) static void card_screen(void)
     card_at(s_sel, SCREEN_X, SCREEN_Y, 0, st != 1);
     if (st != 1)
         disc_at(SCREEN_X + (CARD_S - 48) / 2, SCREEN_Y + (CARD_S - 48) / 2, 48, 1, 0);
-    label(&font_m13, COL_X, 12, COL_W, 0, dirlist_name(s_sel), T->text_dim);
+    label(&font_m13, COL_X, 12, NAME_W, 0, dirlist_name(s_sel), T->text_dim);
     if (n > 0) {
         if (cur < 0 || cur >= n)
             cur = n - 1;
@@ -512,6 +555,8 @@ OVL_TEXT(kids) int kids_draw(void)
     if (yields())
         return 0;
     ui_fill(0, 0, DISPLAY_W, DISPLAY_H, T->background);
+    s_bat = bat_state();
+    bat_draw();
     cards_need();
     if (!s_ok)
         return 1;                        /* (the computer has the disk) */
@@ -694,6 +739,10 @@ OVL_TEXT(kids) void kids_tick(void)
     uint8_t step = (uint8_t)(!s_layer_at ? 0 : held < PARENT_EXIT_MS ? held / 100u : PARENT_EXIT_MS / 100u);
 
     follow();
+    if (bat_state() != s_bat && power_screen_on() && !yields()) {
+        s_bat = bat_state();
+        ui_invalidate(BAT_X - 1, BAT_Y - 1, BAT_X + 23, BAT_Y + 10);
+    }
     if (s_vol_at && time_ms() - s_vol_at >= VOL_MS) {      /* the band goes: the screen under it again */
         s_vol_at = 0;
         ui_invalidate(0, VOL_Y, DISPLAY_W - 1, DISPLAY_H - 1);

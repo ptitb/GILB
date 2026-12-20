@@ -153,6 +153,7 @@ static int save_shot(const char *path)
  *   shot FILE.bmp      the screen now
  *   sdin FILE / sdout  a microSD card image put in / pulled while running
  *   usbdisk CMD        a cable in; the next USB disk session runs CMD (sh) on the images, then ejects
+ *   battery PCT [1|2]  the battery level; 1 the cable in (charging), 2 in and full
  *   cableout           the cable out
  *   jackout / jackin   the headphones pulled out / put in
  *   quit
@@ -205,6 +206,11 @@ static void script_step(void)
 
             snprintf(usbcmd, sizeof usbcmd, "%s", strstr(line, "usbdisk") + 8);
             g_sim_usb_cmd = usbcmd;
+        } else if (!strcmp(cmd, "battery") && n >= 2) {   /* battery PERCENT [1 charging | 2 full] */
+            extern int g_sim_pct10, g_sim_vbus;
+
+            g_sim_pct10 = atoi(arg) * 10;
+            g_sim_vbus = n >= 3 ? ms : 0;
         } else if (!strcmp(cmd, "cableout")) {   /* the cable pulled (a charger that cuts out) */
             g_sim_usb_cmd = NULL;
         } else if (!strcmp(cmd, "jackout") || !strcmp(cmd, "jackin")) {   /* headphones pulled / put in */
