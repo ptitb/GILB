@@ -63,8 +63,8 @@ kids_saver_off=5        # screensaver: na zoveel minuten het scherm echt uit (0 
 | 5 | Volume met maximum, ook met het scherm uit; volumeband; titel als de kaart klaar is | klaar (core A 3560 B vrij, overlay 4672 B) |
 | 5b | Batterij rechtsboven in drie stappen; carrousel 3 px lager | klaar (overlay 5084 B) |
 | 6 | `HIFIEC90.IMG` bouwen en testen op de speler | klaar: op de 8 GB-speler getest, alles werkt (eerste installatie via het updateprogramma van stock 5.1.0) |
-| 7 | Systeemschermen: opstartscherm (SPLASH.RGB), screensaver (gedimd), klok, uit (maan), batterij leeg | klaar in de simulator (core A 3380 B vrij, overlay 7424 B) |
-| 8 | Koptelefoon eruit, opladen (USB-vraag alleen voor de ouder), kaart zonder liedjes, Kids mode in Settings in één keer terug | klaar in de simulator (core A 3328 B vrij, overlay 9160 B) |
+| 7 | Systeemschermen: opstartscherm (SPLASH.RGB), screensaver (gedimd), klok, uit (maan), batterij leeg | klaar, getest op de speler (core A 3380 B vrij, overlay 7424 B) |
+| 8 | Koptelefoon eruit, opladen (USB-vraag alleen voor de ouder), kaart zonder liedjes, Kids mode in Settings in één keer terug | klaar, getest op de speler (core A 3328 B vrij, overlay 9160 B) |
 
 ## Bouwen en testen (macOS)
 
