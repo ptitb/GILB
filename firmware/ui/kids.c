@@ -696,7 +696,8 @@ OVL_TEXT(kids) int kids_key(const input_event_t *ev)
         else
             go_to(p > queue_first() ? queue_prev_pos() : -1);
     } else if (s_n > 1) {
-        s_sel = (uint8_t)(ev->key == KEY_MENU ? (s_sel + 1) % s_n : (s_sel + s_n - 1) % s_n);
+        /* BACK = next card, MENU = previous: the way the buttons sit on the player (tested by hand) */
+        s_sel = (uint8_t)(ev->key == KEY_BACK ? (s_sel + 1) % s_n : (s_sel + s_n - 1) % s_n);
         ui_invalidate_all();
     }
     return 1;
