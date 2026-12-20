@@ -119,6 +119,7 @@ int   player_prev(void);   /* previous track, or the start of this one after 3 s
 int   player_get_state(void);
 long  player_get_position_ms(void);
 int   player_set_volume(int db);
+int   player_volume_cap(int db);         /* db, or kids mode's cap when that is lower */
 int   player_get_track(track_info_t *out);
 
 /* ---- extensions (UI glue / host tests) ---- */

@@ -373,7 +373,7 @@ static void volume_follow(void)
     if (routed && !s_routed) {
         s_jack_db = audio_get_volume_db();
         s_bt_db = g_cfg.bt_fixed <= 0 ? g_cfg.bt_fixed : g_cfg.bt_volume == CFG_BT_VOLUME_UNSET ? s_jack_db : g_cfg.bt_volume;
-        s_bt_db = audio_set_volume_db(s_bt_db);
+        s_bt_db = audio_set_volume_db(player_volume_cap(s_bt_db));
         log_printf("bt: volume %d dB (BT), jack %d dB", s_bt_db, s_jack_db);
     } else if (!routed && s_routed) {
         audio_set_volume_db(s_jack_db);

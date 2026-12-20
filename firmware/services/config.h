@@ -28,6 +28,7 @@ typedef struct {
     uint8_t usb, resume, strip, tags, cpu;   /* cpu: 0 auto, 1 max */
     uint8_t idle;                            /* the idle screen (ui/idle.c): 1 on */
     uint8_t kids;                            /* kids mode (ui/kids.c): 1 on, at power-on and when set */
+    int8_t kids_vol_max;                     /* its volume cap, dB -90..0 (GILB.TXT only: no Settings row) */
     uint8_t keys_list, keys_vol;             /* Settings > Buttons: 1 = VOL- moves up in lists / turns the
                                               * volume up (ui/nav.h nav_kmap); the build's defaults */
     uint8_t dac_mhz;             /* core A in USB DAC mode: 50, 100 or 200 (MHz) */

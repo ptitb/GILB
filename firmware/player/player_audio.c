@@ -209,8 +209,17 @@ long player_get_position_ms(void)
     return st.track.rate ? (long)((uint64_t)st.frames * 1000u / st.track.rate) : 0;
 }
 
+extern uint8_t g_kids;                       /* ui/nav.h: kids mode is up */
+
+/* Kids mode's cap: the one place every volume change passes (keys, screen off, BT keys), so none bypasses it. */
+int player_volume_cap(int db)
+{
+    return g_kids && db > g_cfg.kids_vol_max ? g_cfg.kids_vol_max : db;
+}
+
 int player_set_volume(int db)
 {
+    db = player_volume_cap(db);
     g_cfg.volume = (int16_t)audio_set_volume_db(db);
     config_save_idle();                      /* (not mid-track: at the pause, screen off, power off) */
     return PLAYER_OK;

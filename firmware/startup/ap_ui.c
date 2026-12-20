@@ -542,6 +542,8 @@ static void usb_session(void)
         audio_eq();                      /* (the EQ as the PC set it: now, not at the next track) */
         queue_set_mode(g_cfg.play);
         audio_set_volume_db(g_cfg.volume == CFG_VOLUME_MUTE ? -90 : g_cfg.volume);
+        if (g_kids)
+            player_set_volume(player_get_volume());   /* (the PC may not raise it past kids mode's cap) */
         theme_apply();
         log_printf("cfg: PC edit: play %s, volume %d",   /* (bt=, display=: next start) */
                    queue_mode_name(g_cfg.play), g_cfg.volume);

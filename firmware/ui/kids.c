@@ -5,6 +5,7 @@
  * card. No cards: a dashed card outline with a plus sign. PLAY starts the selected card and opens the
  * card screen (the cover left; right of it the card name, the track title, "x / y" and a dot per track;
  * the progress bar and both times under; BACK / MENU step the track, PLAY pauses, BACK held goes back).
+ * The volume keys work on both screens: a band of ten steps for 2 s; the cap is player_volume_cap's.
  * In the kids overlay (OVL_TEXT tags: the file stays link-time optimised), through
  * startup/ap_ovl.c's gates ap_kids_draw / ap_kids_key / ap_kids_tick. The mode itself (g_kids) is
  * ui/nav.c's.
@@ -20,6 +21,7 @@
 
 #include "audio/audio.h"
 #include "drivers/clock.h"
+#include "drivers/bt_jieli.h"
 #include "drivers/display.h"
 #include "services/config.h"
 #include "services/dirlist.h"
@@ -30,6 +32,7 @@
 #include "services/ovl.h"
 #include "services/power.h"
 #include "services/queue.h"
+#include "services/tags.h"
 #include "theme/theme.h"
 #include "ui/frame.h"
 #include "ui/nav.h"
@@ -62,6 +65,9 @@
 #define TIME_Y 147                       /* the times' boxes' top */
 #define BAND_Y 136                       /* what a second changes: the bar and the times */
 #define MAX_DOTS 12
+#define VOL_Y 128                        /* the volume band: y 128..169, ten 14 x 12 steps */
+#define VOL_MS 2000u
+#define VOL_LOW (-60)                    /* the bottom of Now Playing's volume bar */
 #define BAR_H 20                         /* the parent exit's bar (the header's rows) */
 
 static uint8_t s_n;                      /* cards */
@@ -73,6 +79,9 @@ static uint8_t s_card;                   /* the card screen is up (else the caro
 static uint16_t s_prog;                  /* the progress bar's fill, px */
 static uint16_t s_sec;                   /* the elapsed seconds the screen shows */
 static uint16_t s_dur;                   /* the length of the track last played, s (the player forgets it when the card ends) */
+static uint32_t s_vol_at;                /* the volume band is up since (time_stamp), 0 = off */
+static uint32_t s_vol_t;                 /* the last VOL press (ev->t_ms) and the volume before it, for the chord */
+static int16_t s_vol_was;
 static uint16_t s_sig;                   /* what the screen shows of the player: state and track (kids_tick) */
 
 /* A dashed line of len px along x (horizontal) or y, LINE px thick. */
@@ -342,13 +351,48 @@ OVL_TEXT(kids) static int prog_px(void)
     return a.frames >= a.track.frames ? PROG_W : (int)((uint64_t)a.frames * PROG_W / a.track.frames);
 }
 
+static uint32_t tag_at(void *u, uint32_t off, void *buf, uint32_t n)
+{
+    long got;
+
+    if (fs_seek((fs_file_t *)u, (long)off) < 0)
+        return 0;
+    got = fs_read((fs_file_t *)u, buf, n);
+    return got > 0 ? (uint32_t)got : 0u;
+}
+
+/* The queue's current track when the player has let go of it (the card ended): its title tag, else its
+ * file name as Now Playing shows it. Read from the file: the player's own tags are gone with the track. */
+OVL_TEXT(kids) static void last_title(char *out, int cap)
+{
+    const fs_ref_t *r = queue_ref(queue_pos());
+    char name[FS_NAME_MAX];
+    tag_info_t ti;
+    fs_file_t *f;
+    int kind;
+
+    out[0] = 0;
+    if (!r || fs_ref_name(r, name, sizeof name) != 0)
+        return;
+    split_name(name, 1, out, (unsigned long)cap);
+    kind = dirlist_kind(name);
+    if (!g_cfg.tags || kind == DL_WMA || kind == DL_DSF || kind == DL_DFF || !(f = fs_open_ref(r)))
+        return;
+    memset(&ti, 0, sizeof ti);
+    if (tags_read(tag_at, f, (uint32_t)fs_file_size(f),
+                  kind == DL_FLAC ? TAGS_FLAC : kind == DL_WAV ? TAGS_WAV : kind == DL_M4A ? TAGS_MP4 :
+                  kind == DL_OGG || kind == DL_OPUS ? TAGS_OGG : TAGS_MP3, &ti) == 0 && ti.title[0])
+        snprintf(out, (unsigned long)cap, "%s", ti.title);
+    fs_close(f);
+}
+
 /* The track's title (its tag, else its file name as Now Playing shows it), up to two lines of T17, then
  * "x / y". The second line is cut with "..." when the title is longer. When the card has ended the player
- * has no track: the queue's last one, by its file name. */
+ * has no track: the queue's last one (last_title). */
 OVL_TEXT(kids) static void track_text(int cur, int n, int done)
 {
     track_info_t ti;
-    char t[sizeof ti.title], b[sizeof ti.title], xy[16], name[FS_NAME_MAX];
+    char t[sizeof ti.title], b[sizeof ti.title], xy[16];
     text_line_t ln[2];
     const font_t *f;
     int k;
@@ -357,8 +401,8 @@ OVL_TEXT(kids) static void track_text(int cur, int n, int done)
     t[0] = 0;
     if (!done)
         split_name(ti.title, !ti.artist[0], t, sizeof t);
-    else if (queue_ref(queue_pos()) && fs_ref_name(queue_ref(queue_pos()), name, sizeof name) == 0)
-        split_name(name, 1, t, sizeof t);
+    else
+        last_title(t, sizeof t);
     f = look_font(t, &font_t17);
     k = text_wrap(f, t, -1, COL_W, 2, ln);
     for (int i = 0; i < k; i++) {
@@ -442,6 +486,26 @@ OVL_TEXT(kids) static void card_screen(void)
     times(done);
 }
 
+/* The volume band: the speaker (the BT icon when that is the output) and ten steps, lit for the share of
+ * the way from Now Playing's bar bottom to the cap (all ten: at the cap). */
+OVL_TEXT(kids) static void vol_band(void)
+{
+    int range = g_cfg.kids_vol_max - VOL_LOW, v = player_get_volume() - VOL_LOW, lit;
+
+    lit = range > 0 ? (v * 10 + range / 2) / range : v >= range ? 10 : 0;
+    lit = lit < 0 ? 0 : lit > 10 ? 10 : lit;
+    ui_fill(0, VOL_Y, DISPLAY_W, DISPLAY_H - VOL_Y, T->keybar_bg);
+    ui_icon(bt_routed() ? ICON_BT : ICON_SPEAKER, 60, VOL_Y + 15, T->text);
+    for (int i = 0; i < 10; i++) {
+        int x = 86 + 18 * i, y = VOL_Y + 15;
+        uint16_t c = i < lit ? T->bar_fill : T->bar_track;
+
+        ui_fill(x + 2, y, 10, 12, c);     /* radius 2 */
+        ui_fill(x + 1, y + 1, 12, 10, c);
+        ui_fill(x, y + 2, 14, 8, c);
+    }
+}
+
 /* 1 when drawn; 0 when a page of the normal UI is on top (it draws itself). */
 OVL_TEXT(kids) int kids_draw(void)
 {
@@ -477,6 +541,8 @@ OVL_TEXT(kids) int kids_draw(void)
         display_custom((DISPLAY_W - w) / 2, DOT_Y, (DISPLAY_W - w) / 2 + w - 1, DOT_Y + DOT_H - 1, dots_band,
                        (uint32_t)s_sel, 0);
     }
+    if (s_vol_at && time_ms() - s_vol_at < VOL_MS)
+        vol_band();
     if (s_layer_at) {                    /* the parent exit: a bar over the top, MENU's hold filling it */
         uint32_t held = input_held_ms(KEY_MENU);
 
@@ -531,6 +597,27 @@ OVL_TEXT(kids) int kids_key(const input_event_t *ev)
 
     if (yields())
         return 0;
+    if (ev->gesture == IG_CHORD) {       /* VOL+ then VOL-: the first press's step undone (nav_key's, as the
+                                          * pages': the volume it had, whatever the cap did to it) */
+        if (s_vol_at && ev->t_ms - s_vol_t < 600u)
+            player_set_volume(s_vol_was);
+        s_vol_at = 0;
+        ui_invalidate(0, VOL_Y, DISPLAY_W - 1, DISPLAY_H - 1);
+        return 1;
+    }
+    if ((ev->key == KEY_UP || ev->key == KEY_DOWN) && (ev->gesture == IG_DOWN || ev->gesture == IG_REPEAT)) {
+        int n = ev->gesture == IG_REPEAT ? ev->steps : 1, v = player_get_volume();
+
+        if (ev->gesture == IG_DOWN) {
+            s_vol_t = ev->t_ms;
+            s_vol_was = (int16_t)v;
+        }
+        v += ev->key == nav_kmap(KEY_VOL_UP) ? n : -n;
+        player_set_volume(v < -90 ? -90 : v > 0 ? 0 : v);      /* (the cap: player_volume_cap) */
+        s_vol_at = time_stamp(time_ms());
+        ui_invalidate(0, VOL_Y, DISPLAY_W - 1, DISPLAY_H - 1);
+        return 1;
+    }
     if (s_card && ev->key == KEY_BACK && ev->gesture == IG_HOLD) {
         s_card = 0;
         ui_invalidate_all();
@@ -607,6 +694,10 @@ OVL_TEXT(kids) void kids_tick(void)
     uint8_t step = (uint8_t)(!s_layer_at ? 0 : held < PARENT_EXIT_MS ? held / 100u : PARENT_EXIT_MS / 100u);
 
     follow();
+    if (s_vol_at && time_ms() - s_vol_at >= VOL_MS) {      /* the band goes: the screen under it again */
+        s_vol_at = 0;
+        ui_invalidate(0, VOL_Y, DISPLAY_W - 1, DISPLAY_H - 1);
+    }
     if (step != s_bar) {                 /* (the layer closing takes the bar off: s_bar back to 0) */
         s_bar = step;
         ui_invalidate(0, 0, DISPLAY_W - 1, BAR_H - 1);

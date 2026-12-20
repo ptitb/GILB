@@ -898,6 +898,7 @@ void nav_kids(void)
     g_kids = g_cfg.kids;
     if (g_kids) {
         g_idle = 0;
+        player_set_volume(player_get_volume());   /* (clamped to the cap) */
         ui_invalidate_all();
         log_printf("kids: on");
     }
@@ -997,7 +998,9 @@ void nav_key(const input_event_t *ev)
     }
     if (ev->gesture == IG_CHORD) {        /* the shortcut layer; the first key's step undone */
         np_seek_cancel();
-        if (ev->t_ms - s_undo.t < 600u && s_undo.p == nav_top()) {
+        if (g_kids) {
+            ap_kids_key(ev);              /* (its own undo: it keeps the volume it had) */
+        } else if (ev->t_ms - s_undo.t < 600u && s_undo.p == nav_top()) {
             if (is_list(s_undo.p)) {
                 list_move(s_undo.d, 1);
             } else if (s_undo.p->act) {     /* the opposite step (volume, an editor's value) */
