@@ -55,8 +55,8 @@ kids_vol_max=-20        # maximaal volume in dB, -90..0 (stap 5)
 | 1 | Ruimte in core A: kortere logregels (2976 naar 3496 B vrij) | klaar |
 | 2 | Skelet: instelling, overlay, haakjes, uitgang voor de ouder | klaar (core A 3152 B vrij) |
 | 3 | Carrousel met covers, bladeren, balkje voor de ouder | klaar (overlay 1624 B) |
-| 4 | Kaartscherm: stippen, vorig/volgend nummer, BACK vasthouden terug | |
-| 5 | Afspelen (PLAY), en volume met maximum, ook met het scherm uit | |
+| 4 | Kaartscherm: stippen, vorig/volgend nummer, BACK vasthouden terug; PLAY start de kaart; USB-vraag zichtbaar | klaar (core A 3116 B vrij, overlay 3240 B) |
+| 5 | Volume met maximum, ook met het scherm uit | |
 | 6 | `HIFIEC90.IMG` bouwen en testen op de speler | |
 
 ## Bouwen en testen (macOS)

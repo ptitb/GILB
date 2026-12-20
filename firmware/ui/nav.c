@@ -1036,10 +1036,8 @@ void nav_key(const input_event_t *ev)
         }
         return;
     }
-    if (g_kids) {                         /* (the parent exit: nav_tick) */
-        ap_kids_key(ev);
+    if (g_kids && ap_kids_key(ev))        /* (the parent exit: nav_tick; 0: a question or USB page has it) */
         return;
-    }
     if (g_idle) {                         /* any key opens the page under it (Home), on its release */
         if (ev->gesture == IG_TAP || ev->gesture == IG_HOLD) {
             nav_idle(0);
