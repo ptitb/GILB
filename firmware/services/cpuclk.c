@@ -161,7 +161,7 @@ void cpuclk_boot(void)
                    (unsigned)clock_periph_step_reg(t & 0xFFFFu));   /* (the steps' names: drivers/clock_rknanoc.c) */
     }
     g_clk_trace = 0;
-    log_printf("cpuclk: cpu_b=%s, FLAC point (PLL 1344, A 224, B 448 MHz): %u boots tried, %u passed%s%s%s",
+    log_printf("cpuclk: cpu_b=%s, FLAC point: %u tried, %u passed%s%s%s",
                g_cfg.cpu_b == CFG_CPU_B_AUTO ? "auto" : g_cfg.cpu_b == CFG_CPU_B_STOCK ? "stock" : "96",
                rec_tried(s_rec), rec_passed(s_rec), s_failed ? "; failed at " : "",
                s_failed ? k_stage[s_failed < ST_N ? s_failed : 0] : "",
@@ -482,8 +482,7 @@ static void log_switch(void)
 {
     const uint32_t *g = s_sw_regs;
 
-    log_printf("cpuclk: switch %s -> %s%s in %u us (lock %u us%s), DMA %02x suspended, I2S DMA off at most "
-               "%u us; A %u B %u pclk %u MHz", clock_point_name(s_sw.from), clock_point_name(s_sw.to),
+    log_printf("cpuclk: %s -> %s%s %u us (lock %u%s), DMA %02x off, I2S off %u us; A %u B %u pclk %u MHz", clock_point_name(s_sw.from), clock_point_name(s_sw.to),
                s_sw.back ? " (did not lock: back)" : "", (unsigned)s_sw.total_us, (unsigned)s_sw.lock_us,
                s_sw.locked ? "" : ", NO LOCK", (unsigned)s_sw.dma_mask, (unsigned)s_sw.dma_off_us,
                (unsigned)(clock_core_hz() / 1000000u), (unsigned)(clock_core_b_hz() / 1000000u),

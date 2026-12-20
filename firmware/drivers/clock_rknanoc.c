@@ -759,11 +759,11 @@ void clock_periph_log(void (*pr)(const char *fmt, ...))
         if (!(s_pp_bad[i] & 4u))
             continue;
         undone++;
-        pr("periph: step %u (CRU+%02x %04x) stopped %s (a write not read back): undone; after the undo %s dead",
+        pr("periph: step %u (CRU+%02x %04x) stopped %s: undone, then %s dead",
            i, (unsigned)k_psteps[i].off, (unsigned)k_psteps[i].mask, pp_what(s_pp_bad[i]), pp_what(s_pp_bad[i] >> 4));
     }
     if (s_pp_rolled)
-        pr("periph: %s dead after the last step: every step rolled back; then %s dead", pp_what(s_pp_end),
+        pr("periph: %s dead at end: all rolled back, then %s dead", pp_what(s_pp_end),
            pp_what(s_pp_rolled & 3u));
     pr("periph: %u steps, %u undone; dead before them: nothing; dead now: %s", (unsigned)PSTEPS, undone,
        pp_what(periph_probe()));

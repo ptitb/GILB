@@ -1039,7 +1039,7 @@ int panel_io_select(int path)
     }
     if (m == MARK_FAIL || m == MARK_TRIAL || bootcrumb_prev_step() == BC_DISPLAY_TRIAL) {
         mark_set(MARK_FAIL);
-        log_printf("display: %s refused: the last VOP trial did not finish (%s); GPIO until power-off",
+        log_printf("display: %s refused, last trial unfinished (%s): GPIO",
                    path == PANEL_PATH_DMA ? "dma" : "vop",
                    m == MARK_FAIL ? "latched" : m == MARK_TRIAL ? "marker" : "boot trail");
         return s_path;
@@ -1065,8 +1065,7 @@ int panel_io_select(int path)
         mark_set(MARK_FAIL);                         /* (no hang: the trail's step as it was) */
         bootcrumb(step);
         s_trial_ms = 0;
-        log_printf("display: %s refused: the %s does not answer (TIMING reads %x, the DMA's SAR %x); GPIO "
-                   "until power-off", path == PANEL_PATH_DMA ? "dma" : "vop",
+        log_printf("display: %s refused, %s silent (TIMING %x SAR %x): GPIO", path == PANEL_PATH_DMA ? "dma" : "vop",
                    VOP_R(VOP_TIMING) == vop_timing_for(clock_core_hz()) ? "DMA" : "VOP",
                    (unsigned)VOP_R(VOP_TIMING), (unsigned)CH_R(0x00));
         vop_reset();
@@ -1090,8 +1089,7 @@ void panel_io_poll(void)
             mark_set(0);
         if (bootcrumb_step() == BC_DISPLAY_TRIAL)
             bootcrumb(BC_LOOP);
-        log_printf("display: the %s path ran %u s (%u bands; %u B in %u us, TIMING %x at %u MHz): trial marker "
-                   "cleared", panel_io_path(), (unsigned)(TRIAL_MS / 1000u), (unsigned)s_trial_frames,
+        log_printf("display: %s ran %u s (%u bands, %u B %u us, TIMING %x %u MHz): trial ok", panel_io_path(), (unsigned)(TRIAL_MS / 1000u), (unsigned)s_trial_frames,
                    (unsigned)s_band_b, (unsigned)s_cnt[3], (unsigned)VOP_R(VOP_TIMING), (unsigned)(s_vop_hz / 1000000u));
     }
 }

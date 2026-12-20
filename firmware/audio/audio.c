@@ -783,7 +783,7 @@ static int open_next(void)
                 s_seek_on = 0;
                 at = (uint64_t)s_seek_ms * t.rate / 1000u;
                 r = seek_open(&t, &at);
-                log_printf("audio: seek %s to %u ms: frame %u, from byte %u (+%u frames dropped), %u ms", name,
+                log_printf("audio: seek %s %u ms: fr %u @%u (+%u), %u ms", name,
                            (unsigned)s_seek_ms, (unsigned)at, (unsigned)(s_mp4 ? s_cur.off : s_data_off),
                            (unsigned)t.drop, (unsigned)(time_ms() - t0));
                 if (r) {
@@ -829,7 +829,7 @@ static int open_next(void)
         AS->q[AS->q_wr % AS_QUEUE] = t;
         __asm__ volatile ("dmb" ::: "memory");   /* the entry before the count that publishes it */
         AS->q_wr++;
-        log_printf("audio: queued %u '%s' codec %u %u Hz %u bit %u ch, %u frames, %u bytes, point %s",
+        log_printf("audio: q %u '%s' c%u %u/%u/%u, %u fr, %u B, %s",
                    (unsigned)t.seq, name, (unsigned)t.codec, (unsigned)t.rate, (unsigned)t.bits,
                    (unsigned)t.channels, (unsigned)t.frames, (unsigned)t.bytes, clock_point_name(t.clk));
         if (!s_rate)
@@ -1167,8 +1167,7 @@ static int b_load(const char *image)
     REG(CRU_SOFTRST3) = CAL_CORE_RST << 16;                      /* release */
     while (AS->state != AS_B_READY) {
         if (time_ms() - t0 > B_BOOT_MS) {
-            log_printf("player: core B not ready %u ms after its release (state %u, image %s %d B "
-                       "loaded in %u ms)", (unsigned)(time_ms() - t0), (unsigned)AS->state, image, n,
+            log_printf("player: B not ready %u ms (state %u, %s %d B in %u ms)", (unsigned)(time_ms() - t0), (unsigned)AS->state, image, n,
                        (unsigned)t_load);
             return -2;
         }
@@ -1820,7 +1819,7 @@ void audio_poll(void)
         const audio_track_t *t = &s_tracks[n->seq % AS_QUEUE];
 
         s_b_stalled = 0;
-        log_printf("audio: core B did not come back from a CPU point switch (track %u): reloaded, at %s",
+        log_printf("audio: B lost in point switch (track %u): reloaded, %s",
                    (unsigned)n->seq, clock_point_name(clock_point()));
         if (!s_playing || t->seq != n->seq || audio_play((int)t->index) != 0)
             halt();
@@ -1873,8 +1872,7 @@ void audio_poll(void)
         s_out_seen = AS->pcm_played;
         s_out_seen_at = time_stamp(time_ms());
     } else if (time_ms() - s_out_seen_at > 1000u) {
-        log_printf("audio: the I2S DMA took no block in 1 s (DmaCfgReg %x, ch%u CHEN %x SAR %x DAR %x CTL %x CFG %x): "
-                   "stopped", (unsigned)DMA_CFGREG, (unsigned)DMA_CH, (unsigned)DMA_CHEN, (unsigned)DMA_CHR(0x00),
+        log_printf("audio: I2S DMA idle 1 s (cfg %x ch%u en %x sar %x dar %x ctl %x %x): stop", (unsigned)DMA_CFGREG, (unsigned)DMA_CH, (unsigned)DMA_CHEN, (unsigned)DMA_CHR(0x00),
                    (unsigned)DMA_CHR(0x08), (unsigned)DMA_CHR(0x18), (unsigned)DMA_CHR(0x40));
         halt();
         return;
@@ -1889,8 +1887,7 @@ void audio_poll(void)
         if (AS->state == AS_B_RATE)
             stream_switch();
         else if (AS->state == AS_B_ENDED) {
-            log_printf("audio: end of stream, %u tracks, B err %x, B heap peak %u B, stack free %u B, "
-                       "%u underruns", (unsigned)AS->done_seq, (unsigned)AS->err, (unsigned)AS->b_heap_peak,
+            log_printf("audio: end, %u tracks, B err %x heap %u stack %u, %u underruns", (unsigned)AS->done_seq, (unsigned)AS->err, (unsigned)AS->b_heap_peak,
                        (unsigned)AS->b_stack_free, (unsigned)AS->underruns);
             halt();
         }

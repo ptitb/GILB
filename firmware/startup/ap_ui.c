@@ -1745,7 +1745,7 @@ void ap_ui_loop(void)
             }
             if (now - s_worst_at >= 10000u) {
                 if (s_worst >= 50u && s_worst < 300u)
-                    log_printf("ui: worst pass %u ms on %s: keys+events %u, player %u, rest %u, draw %u, start %u",
+                    log_printf("ui: worst %u ms %s: k %u p %u r %u d %u s %u",
                                (unsigned)s_worst, s_worst_on, (unsigned)s_worst_parts[0],
                                (unsigned)s_worst_parts[1], (unsigned)s_worst_parts[2],
                                (unsigned)s_worst_parts[3], (unsigned)s_worst_parts[4]);
@@ -1754,7 +1754,7 @@ void ap_ui_loop(void)
             }
             if (now - t_pass >= 300u && s_slow < 30u) {
                 s_slow++;
-                log_printf("ui: slow pass %u ms on %s: keys+events %u, player %u, rest %u, draw %u, start %u",
+                log_printf("ui: slow %u ms %s: k %u p %u r %u d %u s %u",
                            (unsigned)(now - t_pass), nav_top() ? nav_top()->name : "-",
                            (unsigned)(t_keys - t_pass), (unsigned)(t_play - t_keys),
                            (unsigned)(t_draw - t_play), (unsigned)(t_start - t_draw), (unsigned)(now - t_start));

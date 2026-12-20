@@ -57,8 +57,7 @@ void ap_bg_poll(void)
 
         s_stats_at = now;
         if (st->written != s_stats_shown.written || st->errors != s_stats_shown.errors) {
-            log_printf("storage: %u blocks queued, %u written, %u merged, peak %u, waits %u (last %u ms, "
-                       "from %08x), syncs %u, errors %u (%d), stuck %u", (unsigned)st->queued,
+            log_printf("storage: q %u wr %u mrg %u peak %u, waits %u (%u ms, %08x), sync %u, err %u (%d), stuck %u", (unsigned)st->queued,
                        (unsigned)st->written, (unsigned)st->merged, (unsigned)st->peak, (unsigned)st->waits,
                        (unsigned)st->wait_ms, (unsigned)st->wait_lr, (unsigned)st->syncs, (unsigned)st->errors,
                        st->last_error, (unsigned)st->stuck);
