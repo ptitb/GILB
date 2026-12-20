@@ -305,7 +305,7 @@ static void frame_done(uint32_t t0)
         if (ms > s_st.key_worst_ms)
             s_st.key_worst_ms = ms;
         if (s_log)                   /* (px: what that frame pushed; the parts: display.h) */
-            s_log("ui: key->px %u ms px %u: in %u, loop %u, wait %d, render %u us, push %u us", (unsigned)ms,
+            s_log("ui: key->px %u ms px %u: in %u loop %u wait %d draw %u push %u", (unsigned)ms,
                   (unsigned)s_px, (unsigned)s_mark_in, (unsigned)(s_mark_at - s_mark_ms - s_mark_in),
                   (int)((int32_t)(t0 - s_mark_us) / 1000), (unsigned)(s_st.render_us - s_r0),
                   (unsigned)(s_st.push_us - s_p0));

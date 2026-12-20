@@ -866,7 +866,7 @@ static void refill(void)
             continue;
         }
         if (AS->abandon_seq == s_seq) {      /* B gave up on this track: stop reading it */
-            log_printf("audio: track %u abandoned by core B (damaged?), %u bytes not read",
+            log_printf("audio: track %u dropped by B, %u B unread",
                        (unsigned)s_seq, (unsigned)(s_mp4 ? s_stream_left : s_left + s_skip_left));
             close_track();
             s_left = s_stream_left = s_skip_left = 0;
@@ -1173,7 +1173,7 @@ static int b_load(const char *image)
         }
         cpu_wait_tick();
     }
-    log_printf("player: B up with %s (%d B): loaded in %u ms, booted in %u ms", image, n,
+    log_printf("player: B %s (%d B): load %u ms, boot %u ms", image, n,
                (unsigned)t_load, (unsigned)(time_ms() - t0));
     s_b_image = image;
     s_b_up = 1;
@@ -1747,7 +1747,7 @@ static void b_recover(const char *why)
     const audio_track_t *t = &s_tracks[seq % AS_QUEUE];
     int pos = seq && t->seq == seq ? (int)t->index + 1 : queue_pos() + 1;
 
-    log_printf("audio: core B %s on track %u '%s' (pc %08x lr %08x): reloading it", why, (unsigned)seq,
+    log_printf("audio: B %s on track %u '%s' (pc %08x lr %08x): reload", why, (unsigned)seq,
                seq && t->seq == seq ? t->name : "?", (unsigned)AS->fault_pc, (unsigned)AS->fault_lr);
     if (pos >= queue_count())
         pos = queue_mode() == Q_REPEAT_ALL ? 0 : -1;
@@ -1950,7 +1950,7 @@ void usb_dac_rail_cut(void)
         halt();
     s_dac_phase = 0;                         /* (a bring-up in progress: its supply is gone) */
     if (s_dac_up)
-        log_printf("audio: DAC supply cut by USB: it powers up again at the next start");
+        log_printf("audio: DAC supply cut by USB");
     s_dac_up = 0;
 }
 

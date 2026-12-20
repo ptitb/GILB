@@ -752,7 +752,7 @@ void clock_periph_log(void (*pr)(const char *fmt, ...))
         return;
     }
     if (s_pp_base) {
-        pr("periph: %s did not answer before any step: no step made", pp_what(s_pp_base));
+        pr("periph: %s silent before any step", pp_what(s_pp_base));
         return;
     }
     for (unsigned i = 0; i < PSTEPS; i++) {
@@ -765,7 +765,7 @@ void clock_periph_log(void (*pr)(const char *fmt, ...))
     if (s_pp_rolled)
         pr("periph: %s dead at end: all rolled back, then %s dead", pp_what(s_pp_end),
            pp_what(s_pp_rolled & 3u));
-    pr("periph: %u steps, %u undone; dead before them: nothing; dead now: %s", (unsigned)PSTEPS, undone,
+    pr("periph: %u steps, %u undone; dead now: %s", (unsigned)PSTEPS, undone,
        pp_what(periph_probe()));
 }
 

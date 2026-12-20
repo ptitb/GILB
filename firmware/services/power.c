@@ -146,7 +146,7 @@ static int sample(void)
         s_ring_n++;
     rates();
     if (s_ring_n % 6u == 0)
-        log_printf("bat: %u mV on battery, %u.%u %%, %d mV/min, %d.%u %%/h (5 min), left %u min", mv,
+        log_printf("bat: %u mV, %u.%u %%, %d mV/min, %d.%u %%/h, left %u min", mv,
                    s_bat.pct10 / 10u, s_bat.pct10 % 10u, s_bat.mv_min, s_bat.pct_h10[1] / 10,
                    (unsigned)(s_bat.pct_h10[1] < 0 ? -s_bat.pct_h10[1] : s_bat.pct_h10[1]) % 10u,
                    s_bat.left_min);

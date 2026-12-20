@@ -879,7 +879,7 @@ void usb_dwc2_idle_tick(void)
 {
     if (s_arm_ms && time_ms() - s_arm_ms >= USB_ARM_MS) {
         hw_off();                                    /* as a session's end leaves it */
-        log_printf("usb: PHY ran configured %u ms, held for a later plug (e8 %x)", (unsigned)USB_ARM_MS,
+        log_printf("usb: PHY up %u ms, held (e8 %x)", (unsigned)USB_ARM_MS,
                    (unsigned)(RK_GRF[0xE8 / 4] & 0xFu));
     }
 }

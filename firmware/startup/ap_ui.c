@@ -515,7 +515,7 @@ static void usb_session(void)
     log_printf("usb: writes %u, receiving %u ms, storing %u ms", (unsigned)g_msc_wstat[2],
                (unsigned)(g_msc_wstat[0] / 1000u), (unsigned)(g_msc_wstat[1] / 1000u));
     memset(g_msc_wstat, 0, sizeof g_msc_wstat);
-    log_printf("usb: disk session ended: exit %d, read %u MB, written %u MB, cable %d", r,
+    log_printf("usb: disk end %d, read %u MB, wrote %u MB, cable %d", r,
                (unsigned)(rd >> 11), (unsigned)(wr >> 11), usb_cable());
     ap_npx_clock();                      /* Echo Library may have left the PC's time (TIME.TXT) */
     if (wr)
@@ -543,7 +543,7 @@ static void usb_session(void)
         queue_set_mode(g_cfg.play);
         audio_set_volume_db(g_cfg.volume == CFG_VOLUME_MUTE ? -90 : g_cfg.volume);
         theme_apply();
-        log_printf("cfg: changed on the PC, read again: play %s, volume %d",   /* (bt=, display=: next start) */
+        log_printf("cfg: PC edit: play %s, volume %d",   /* (bt=, display=: next start) */
                    queue_mode_name(g_cfg.play), g_cfg.volume);
     }
     if (wr && ap_config_look() > 0) {    /* GILB/LOOK.TXT: what GILB's Land selected (it may not write
@@ -1058,7 +1058,7 @@ static void usb_wake(void)
         usb_probe_abort();               /* the DAC asked for meanwhile: all back, again later */
         s_waking = 0;
         s_wake_due = time_stamp(time_ms() + 1000u);
-        log_printf("usb: comparators' wake stopped (playback): again later");
+        log_printf("usb: comparator wake paused (playback)");
         return;
     }
     if (!usb_probe_step(&w)) {

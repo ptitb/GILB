@@ -107,11 +107,11 @@ static void evict(unsigned w)
     s_cur[w] = OVL_NONE;
     if (HDR(w)->magic != OVL_MAGIC || len < sizeof(ovl_hdr_t) || len > (uint32_t)(s_end[w] - s_start[w]) ||
         whole_crc(w, len) != HDR(w)->crc)
-        log_printf("ovl: %s changed while loaded (something else wrote the window)", ovl_desc[id].module);
+        log_printf("ovl: %s changed while loaded", ovl_desc[id].module);
     for (unsigned i = 0; ovl_hooks[i]; i++)
         if (in_window(w, (uint32_t)*ovl_hooks[i])) {
             *ovl_hooks[i] = NULL;
-            log_printf("ovl: %s left hook %u pointing into the window: cleared", ovl_desc[id].module, i);
+            log_printf("ovl: %s hook %u into window: cleared", ovl_desc[id].module, i);
         }
 }
 

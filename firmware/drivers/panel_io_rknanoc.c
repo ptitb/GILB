@@ -928,13 +928,13 @@ static void dma_wait(void)
         if ((uint32_t)time_us() - s_dma_t0 > DMA_TIMEOUT_US) {
             dma_abort();
             s_cnt[1]++;
-            log_printf("display: DMA band %d..%d unfinished in 50 ms: the CPU feeds the VOP",
+            log_printf("display: DMA band %d..%d late: CPU feeds VOP",
                        s_dma_y0 - PANEL_ROW_OFFSET_PHYS, s_dma_y1 - PANEL_ROW_OFFSET_PHYS);
             s_path = PANEL_PATH_VOP;
             (void)vop_idle();
             vop_reset();
             if (!vop_answers()) {
-                log_printf("display: the VOP does not answer either (TIMING reads %x)", (unsigned)VOP_R(VOP_TIMING));
+                log_printf("display: VOP silent too (TIMING %x)", (unsigned)VOP_R(VOP_TIMING));
                 to_gpio("does not answer", 1);
                 gpio_blit(s_dma_x0, s_dma_y0, s_dma_x1, s_dma_y1, s_dma_src, s_dma_x1 - s_dma_x0 + 1);
                 return;
@@ -960,7 +960,7 @@ static void dma_wait(void)
 static void to_gpio(const char *why, int fault)
 {
     s_cnt[2] += fault ? 1u : 0u;
-    log_printf("display: the VOP %s: back to the GPIO bus until power-off", why);
+    log_printf("display: VOP %s: GPIO", why);
     if (s_dma_busy)
         dma_abort();
     vop_reset();
@@ -1053,7 +1053,7 @@ int panel_io_select(int path)
     bootcrumb(BC_DISPLAY_TRIAL);
     s_trial_ms = time_stamp(time_ms());
     s_trial_frames = 0;
-    log_printf("display: %s trial (marker set; cleared after %u s of frames)", path == PANEL_PATH_DMA ? "dma" : "vop",
+    log_printf("display: %s trial (%u s)", path == PANEL_PATH_DMA ? "dma" : "vop",
                (unsigned)(TRIAL_MS / 1000u));
     cru_gate(127u, 1);                               /* HCLK_LCDC */
     if (path == PANEL_PATH_DMA)
@@ -1081,7 +1081,7 @@ void panel_io_poll(void)
     if (s_trial_ms && s_trial_frames && time_ms() - s_trial_ms >= TRIAL_MS) {
         s_trial_ms = 0;
         if (s_path != PANEL_PATH_PIO && (!s_vop_hz || VOP_R(VOP_TIMING) != vop_timing_for(s_vop_hz))) {
-            log_printf("display: the %s trial ends with TIMING reading %x, not %x", panel_io_path(),
+            log_printf("display: %s trial: TIMING %x, not %x", panel_io_path(),
                        (unsigned)VOP_R(VOP_TIMING), (unsigned)vop_timing_for(s_vop_hz));
             to_gpio("does not read back its TIMING", 1);
         }

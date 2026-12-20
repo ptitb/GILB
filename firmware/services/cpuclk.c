@@ -157,7 +157,7 @@ void cpuclk_boot(void)
         uint32_t t = g_clk_trace;
 
         /* C1C7nnnn: the gating at step nnnn (FFxx: after its steps); C1C800pp: a program's switch */
-        log_printf("cpuclk: the last boot stopped in flight: trace %08x (step CRU+%06x)", (unsigned)t,
+        log_printf("cpuclk: last boot stopped: trace %08x (CRU+%06x)", (unsigned)t,
                    (unsigned)clock_periph_step_reg(t & 0xFFFFu));   /* (the steps' names: drivers/clock_rknanoc.c) */
     }
     g_clk_trace = 0;
@@ -199,7 +199,7 @@ int cpuclk_arm(void)
         return -1;
     }
     s_armed = 1;
-    log_printf("cpuclk: FLAC point armed (on the eMMC until its self-test ends)");
+    log_printf("cpuclk: FLAC point armed");
     return 0;
 }
 
@@ -253,7 +253,7 @@ void cpuclk_prepare(void)
         return;                              /* (not now: the next track's queue tries again) */
     s_periph = 1;
     if (bootcrumb_hp_set(s_rec, REC_PERIPH) != 0) {
-        log_printf("cpuclk: gating record not written: no gating, no FLAC point");
+        log_printf("cpuclk: no gating record: no FLAC point");
         return;
     }
     panel_io_sync();
@@ -263,7 +263,7 @@ void cpuclk_prepare(void)
     if (r < 0) {
         s_failed = ST_PERIPH;
         s_rec = rec_make(ST_PERIPH, rec_passed(s_rec), rec_tried(s_rec));
-        log_printf("cpuclk: failed at %u (%s): the FLAC point off for this build", ST_PERIPH, k_stage[ST_PERIPH]);
+        log_printf("cpuclk: failed at %u (%s): FLAC point off", ST_PERIPH, k_stage[ST_PERIPH]);
     }
     if (bootcrumb_hp_set(s_rec, 0) != 0)
         log_printf("cpuclk: the record could not be written");
@@ -726,7 +726,7 @@ void cpuclk_poll(void)
         if (bootcrumb_hp_set(s_rec, 0) != 0)
             log_printf("cpuclk: the record could not be written");
         if (p == 2 && s_st.stage == ST_OK)
-            log_printf("cpuclk: failed at %u (%s): back at the UI point, off for this build", s_failed,
+            log_printf("cpuclk: failed at %u (%s): UI point, off", s_failed,
                        k_stage[s_failed < ST_N ? s_failed : 0]);
     }
 }
