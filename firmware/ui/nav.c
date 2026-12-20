@@ -745,6 +745,8 @@ void nav_draw(void)
     const page_t *p = nav_top();
 
     display_clear(T->background);
+    if (g_kids && ap_kids_draw())         /* (0: the window can't be had: the page instead) */
+        return;
     if (g_idle) {                         /* the whole screen, in the theme's background (its gradient too) */
         ui_fill(0, 0, DISPLAY_W, DISPLAY_H, T->background);
         if (ap_idle_draw())
@@ -777,7 +779,7 @@ void nav_toast(int icon, int tone, const char *fmt, ...)
 
 /* the shortcut layer, named in the header line (DESIGN 2.1 rev. 2) */
 static const char k_layer[] = "PLAY SHOT \xC2\xB7 MENU LOCK \xC2\xB7 BACK PANEL \xC2\xB7 VOL BRIGHTNESS";
-static uint32_t s_layer_at;               /* the shortcut layer: when it began, 0 = off */
+uint32_t s_layer_at;                      /* the shortcut layer: when it began, 0 = off (kids.c holds it open) */
 static int s_shot;                        /* a screenshot after the next frame (without the layer) */
 static struct { uint32_t t; const page_t *p; int d; } s_undo;   /* the last VOL press, for the chord */
 static int s_menu_shown;                  /* the power menu came up for this press */
@@ -834,6 +836,8 @@ static void layer_key(const input_event_t *ev)
         s_shot = 1;                       /* after the frame without the layer */
         break;
     case KEY_MENU:
+        if (g_kids)
+            break;                        /* (a child must not lock the keys) */
         g_locked ^= 1;
         nav_toast(ICON_LOCK, TOAST_TEXT, g_locked ? "Keys locked" : "Keys unlocked");
         break;
@@ -882,8 +886,21 @@ uint8_t g_idle;
 
 void nav_idle(int on)
 {
-    g_idle = (uint8_t)(on && g_cfg.idle && player_get_state() != PLAYER_PLAYING);
+    g_idle = (uint8_t)(on && g_cfg.idle && !g_kids && player_get_state() != PLAYER_PLAYING);
     ui_invalidate_all();
+}
+
+/* Kids mode (ui/kids.c, the kids overlay): drawn instead of the page, every key but POWER goes to it. */
+uint8_t g_kids;
+
+void nav_kids(void)
+{
+    g_kids = g_cfg.kids;
+    if (g_kids) {
+        g_idle = 0;
+        ui_invalidate_all();
+        log_printf("kids: on");
+    }
 }
 
 /* The screen turned on (startup/ap_ui.c ap_screen): playing, Now Playing; else the idle screen. */
@@ -892,7 +909,7 @@ void nav_wake(void)
     extern const page_t pg_usbdisk;
     const page_t *p = nav_top();
 
-    if (!g_cfg.idle || (p && (p->kind == PK_QUESTION || p == g_dac_page || p == &pg_usbdisk)))
+    if (g_kids || !g_cfg.idle || (p && (p->kind == PK_QUESTION || p == g_dac_page || p == &pg_usbdisk)))
         return;                           /* (the cable question and the USB screens stay up) */
     if (player_get_state() == PLAYER_PLAYING) {
         g_idle = 0;
@@ -1019,6 +1036,10 @@ void nav_key(const input_event_t *ev)
         }
         return;
     }
+    if (g_kids) {                         /* (the parent exit: nav_tick) */
+        ap_kids_key(ev);
+        return;
+    }
     if (g_idle) {                         /* any key opens the page under it (Home), on its release */
         if (ev->gesture == IG_TAP || ev->gesture == IG_HOLD) {
             nav_idle(0);
@@ -1073,6 +1094,8 @@ void nav_tick(void)
     const page_t *p = nav_top();
     hdr_t h;
 
+    if (g_kids)
+        ap_kids_tick();                   /* (the parent exit is there: MENU held in the layer) */
     if (s_layer_at && now - s_layer_at >= 2000u) {
         s_layer_at = 0;
         frame_layer(NULL);
@@ -1095,7 +1118,7 @@ void nav_tick(void)
         log_printf("ui: screenshot: %d", r);
         nav_toast(ICON_CHECK, TOAST_TEXT, r >= 0 ? "Screenshot saved" : "Screenshot failed");
     }
-    if (!s_menu_shown && ap_power_ok() && input_held_ms(KEY_POWER) >= 1000u) {
+    if (!s_menu_shown && !g_kids && ap_power_ok() && input_held_ms(KEY_POWER) >= 1000u) {
         s_menu_shown = 1;                 /* (held on to 2 s: power off, ap_ui.c) */
         if (!power_screen_on())
             ap_screen(1);

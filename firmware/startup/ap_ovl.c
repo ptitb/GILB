@@ -72,6 +72,7 @@ const ovl_desc_t ovl_desc[OVL_COUNT] = {
     [OVL_LAY]    = { "ov_lay", "Layout", NULL, 0 },
     [OVL_LAYB]   = { "ov_layb", "Layout", NULL, 3 },
     [OVL_PRG]    = { "ov_prg", "Programs", NULL, 3 },
+    [OVL_KIDS]   = { "ov_kids", "Kids", NULL, 0 },
 };
 
 /* The USB interrupt goes wherever usb_irq_hook points (drivers/usb_msc_rknanoc.c): the USB DAC's
@@ -714,4 +715,35 @@ void ap_npx_tick(void)
         GATE_V(ovl_if, OVL_NPX, npx_api_t, tick());
     else if (s_npv == NPV_SPECTRUM)
         GATE_V(ovl_if, OVL_VIZ, viz_api_t, tick());
+}
+
+/* ---- kids: the kids mode's screens (ui/kids.c, docs: KINDERMODUS.md), in the modes' window ----------- */
+
+void kids_draw(void), kids_tick(void);
+void kids_key(const input_event_t *ev);
+typedef struct {
+    void (*draw)(void);
+    void (*key)(const input_event_t *ev);
+    void (*tick)(void);
+} kids_api_t;
+static const kids_api_t k_kids OVL_API(kids) = { kids_draw, kids_key, kids_tick };
+OVL_HEADER(kids, OVL_KIDS, &k_kids);
+
+/* op 0: draw, 1 when drawn and 0 when the window can't be had (USB-C earphones streaming: the page shows
+ * instead); 1: a key; 2: the tick (the parent exit). One gate for the three: resident code room. */
+__attribute__((noinline)) int ap_kids_run(int op, const input_event_t *ev)
+{
+    const kids_api_t *a = npx_ok() ? ovl_get(OVL_KIDS) : NULL;
+
+    if (!a)
+        return 0;
+    ovl_hold(1);
+    if (op == 0)
+        a->draw();
+    else if (op == 1)
+        a->key(ev);
+    else
+        a->tick();
+    ovl_hold(-1);
+    return ovl_current() == OVL_KIDS;
 }

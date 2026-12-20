@@ -2023,6 +2023,7 @@ static const set_t g_display[] = {
     /* the time in the header; set from Echo Library (services/clock_set.c) */
     { ICON_INFO, S_CYCLE, 3, CFG_CLOCK_12, "Clock", &g_cfg.clock, n_clock },
     { ICON_CLOCK, S_CYCLE, 2, 1, "Idle screen", &g_cfg.idle, n_offon },   /* (ui/idle.c: the clock while nothing plays) */
+    { ICON_ARTIST, S_CYCLE, 2, 0, "Kids mode", &g_cfg.kids, n_offon, nav_kids },
     { ICON_ALBUM, S_CYCLE, 2, 0, "Album grid", &g_cfg.grid, n_grid },   /* (Library > Albums: ui/nav.c) */
 };
 /* which volume key moves up in lists, which turns the volume up (ui/nav.h nav_kmap) */

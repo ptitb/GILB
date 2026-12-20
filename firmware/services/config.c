@@ -131,6 +131,8 @@ OVL_TEXT(lay) static void set(const char *k, const char *v)
         g_cfg.strip = (uint8_t)i;
     else if (!strcmp(k, "idle") && (i = pick(v, k_off_on, 2)) >= 0)
         g_cfg.idle = (uint8_t)i;
+    else if (!strcmp(k, "kids") && (i = pick(v, k_off_on, 2)) >= 0)
+        g_cfg.kids = (uint8_t)i;
     else if (!strcmp(k, "list_up") && (i = pick(v, k_vkey, 2)) >= 0)
         g_cfg.keys_list = (uint8_t)i;
     else if (!strcmp(k, "volume_up") && (i = pick(v, k_vkey, 2)) >= 0)
@@ -348,12 +350,12 @@ static int text_of(char *t, unsigned long cap)
     n = snprintf(t, cap,
                     "# GILB settings 2: key=value\n"   /* (2: themes listed again after a USB session, F2:
                                                           * GILB's Land may then set theme= too) */
-                    "play=%s\nbrightness=%u\nscreen_off=%s\nauto_off=%s\nusb=%s\nresume=%s\nstrip=%s\nidle=%s\n"
+                    "play=%s\nbrightness=%u\nscreen_off=%s\nauto_off=%s\nusb=%s\nresume=%s\nstrip=%s\nidle=%s\nkids=%s\n"
                     "list_up=%s\nvolume_up=%s\n"
                     "tags=%s\ncpu=%s\ndac_mhz=%u\ndac_charge=%s\nusb_out=%s\nusb_vbus=%s\nusb_out_ma=%u\nvolume=%s\n"
                     "# where the browser and the player were\nbrowse=%s\ncursor=%u\n%s%s%s",
                     k_play[g_cfg.play % 4u], g_cfg.brightness, so, ao, k_usb[g_cfg.usb % 4u],
-                    k_resume[g_cfg.resume % 3u], k_off_on[g_cfg.strip & 1u], k_off_on[g_cfg.idle & 1u],
+                    k_resume[g_cfg.resume % 3u], k_off_on[g_cfg.strip & 1u], k_off_on[g_cfg.idle & 1u], k_off_on[g_cfg.kids & 1u],
                     k_vkey[g_cfg.keys_list & 1u], k_vkey[g_cfg.keys_vol & 1u], k_off_on[g_cfg.tags & 1u],
                     k_cpu[g_cfg.cpu & 1u], g_cfg.dac_mhz, k_dac_charge[g_cfg.dac_charge % 3u],
                     k_off_on[g_cfg.usb_out & 1u], k_usb_vbus[g_cfg.usb_vbus & 1u], g_cfg.usb_out_ma, vol, g_cfg.browse, g_cfg.cursor,

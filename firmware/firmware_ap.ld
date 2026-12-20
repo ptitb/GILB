@@ -214,6 +214,14 @@ SECTIONS
             *(.text.ovl_dev .ovl_text_dev .rodata.ovl_dev .rodata.ovl_dev.*)
             . = ALIGN(4);
         }
+        /* the kids mode's screens (ui/kids.c, KINDERMODUS.md), by OVL_TEXT(kids) tags */
+        .ovl_kids
+        {
+            KEEP(*(.ovl_hdr.kids))
+            *(.ovl.kids.*)
+            *(.text.ovl_kids .ovl_text_kids .rodata.ovl_kids .rodata.ovl_kids.*)
+            . = ALIGN(4);
+        }
     }
 
     /* the file-system writer's cold half (services/fs_write_ext.c), in its own window (OVL_FS);
@@ -406,14 +414,15 @@ NOCROSSREFS_TO(.ovl_libtag .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_npx .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_viz .vectors .text .data .ovl_fsw)
 NOCROSSREFS_TO(.ovl_lay .vectors .text .data .ovl_fsw)
-NOCROSSREFS_TO(.ovl_fsw .vectors .text .data .ovl_usbdac .ovl_usbout .ovl_dev .ovl_lib .ovl_libtag .ovl_lwalk .ovl_lbuild .ovl_npx .ovl_viz .ovl_lay)
-NOCROSSREFS(.ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_kids .vectors .text .data .ovl_fsw)
+NOCROSSREFS_TO(.ovl_fsw .vectors .text .data .ovl_usbdac .ovl_usbout .ovl_dev .ovl_lib .ovl_libtag .ovl_lwalk .ovl_lbuild .ovl_npx .ovl_viz .ovl_lay .ovl_kids)
+NOCROSSREFS(.ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay .ovl_kids)
 /* the phases call the library's code (.ovl_lib, always loaded before them), never the reverse */
 NOCROSSREFS_TO(.ovl_lwalk .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
 NOCROSSREFS_TO(.ovl_lbuild .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
 NOCROSSREFS(.ovl_lwalk .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
 NOCROSSREFS(.ovl_lbuild .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx)
-NOCROSSREFS_TO(.ovl_layb .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_layb .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay .ovl_kids)
 __ovl_lph_start = ORIGIN(OVL_LPH);
 __ovl_lph_end   = ORIGIN(OVL_LPH) + LENGTH(OVL_LPH);
 ASSERT(__ovl_lph_start >= ORIGIN(OVL_LIB) + LENGTH(OVL_LIB), "the phase window must not overlap the library's")
@@ -425,10 +434,10 @@ ASSERT(ovl_hdr_layb == ORIGIN(OVL_LPH), "layb must start with its header")
 ASSERT(SIZEOF(.ovl_layb) <= LENGTH(OVL_LPH), "the layb overlay is over the phase window")
 /* prg calls resident code only; a program gets 0x03030000..0x0304C000 (sdk/include/gilb_app.h
    GILB_APP_BASE..GILB_APP_END): the input ring and the windows below this one, never this one */
-NOCROSSREFS_TO(.ovl_prg .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS_TO(.ovl_prg .vectors .text .data .ovl_fsw .ovl_lib .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay .ovl_kids)
 /* ... and prg calls no overlay: a resident file's OVL_TEXT function lives in one (fs_list_dir_each is
    viz's; calling it from here once jumped into whatever the modes' window held, 2026-11-26) */
-NOCROSSREFS(.ovl_prg .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay)
+NOCROSSREFS(.ovl_prg .ovl_usbdac .ovl_usbout .ovl_dev .ovl_libtag .ovl_npx .ovl_viz .ovl_lay .ovl_kids)
 NOCROSSREFS(.ovl_prg .ovl_lib)
 NOCROSSREFS(.ovl_prg .ovl_fsw)
 ASSERT(ovl_hdr_prg == ORIGIN(OVL_LPH), "prg must start with its header")
@@ -453,7 +462,8 @@ __ovl_win_end   = ORIGIN(OVL_WIN) + LENGTH(OVL_WIN);
 ASSERT(ORIGIN(OVL_WIN) >= 0x03040000, "the overlay window must stay above the audio input ring")
 ASSERT(__ovl_win_end <= 0x0304F000, "the overlay window must stay below the loaded image (0x0304F490)")
 ASSERT(ovl_hdr_usbdac == ORIGIN(OVL_WIN) && ovl_hdr_usbout == ORIGIN(OVL_WIN) && ovl_hdr_dev == ORIGIN(OVL_WIN) &&
-       ovl_hdr_libtag == ORIGIN(OVL_WIN) && ovl_hdr_npx == ORIGIN(OVL_WIN) && ovl_hdr_lay == ORIGIN(OVL_WIN),
+       ovl_hdr_libtag == ORIGIN(OVL_WIN) && ovl_hdr_npx == ORIGIN(OVL_WIN) && ovl_hdr_lay == ORIGIN(OVL_WIN) &&
+       ovl_hdr_kids == ORIGIN(OVL_WIN),
        "each overlay must start with its header")
 ASSERT(SIZEOF(.ovl_usbdac) <= LENGTH(OVL_WIN), "the usbdac overlay is over the window")
 ASSERT(SIZEOF(.ovl_usbout) <= LENGTH(OVL_WIN), "the usbout overlay is over the window")
@@ -461,6 +471,7 @@ ASSERT(SIZEOF(.ovl_dev) <= LENGTH(OVL_WIN), "the dev overlay is over the window"
 ASSERT(SIZEOF(.ovl_libtag) <= LENGTH(OVL_WIN), "the libtag overlay is over the window")
 ASSERT(SIZEOF(.ovl_npx) <= LENGTH(OVL_WIN), "the npx overlay is over the window")
 ASSERT(SIZEOF(.ovl_lay) <= LENGTH(OVL_WIN), "the lay overlay is over the window")
+ASSERT(SIZEOF(.ovl_kids) <= LENGTH(OVL_WIN), "the kids overlay is over the window")
 
 /* ---- layout contracts (fail the link loudly on violation) ------------- */
 ASSERT(ap_vectors == 0x03050000,

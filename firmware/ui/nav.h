@@ -119,6 +119,14 @@ extern int g_locked;
 extern uint8_t g_idle;                     /* the idle screen is up (ui/idle.c) */
 void nav_idle(int on);                     /* on: the idle screen, when Settings has it and nothing plays; off: the page */
 void nav_wake(void);                       /* the screen on: Now Playing while playing, else the idle screen */
+extern uint8_t g_kids;                     /* kids mode is up (ui/kids.c): from power-on while Settings has it, until the parent exit */
+void nav_kids(void);                       /* g_kids from Settings' Kids mode (g_cfg.kids): at power-on and when it is set */
+extern uint32_t s_layer_at;                /* the shortcut layer's start, 0 = off */
+/* startup/ap_ovl.c: the kids overlay's draw (1 when drawn, 0 when the window can't be had), key, tick */
+int ap_kids_run(int op, const input_event_t *ev);
+static inline int ap_kids_draw(void) { return ap_kids_run(0, 0); }
+static inline void ap_kids_key(const input_event_t *ev) { ap_kids_run(1, ev); }
+static inline void ap_kids_tick(void) { ap_kids_run(2, 0); }
 void nav_toast(int icon, int tone, const char *fmt, ...);
 void nav_header(hdr_t *h);                /* the services' state into the header (screens.c) */
 extern const page_t pg_np, pg_home, pg_opts, pg_dac, pg_vols;   /* (pg_dac: the usbdac overlay's; see g_dac_page) */

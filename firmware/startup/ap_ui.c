@@ -1525,6 +1525,7 @@ void ap_ui_loop(void)
         nav_push(&pg_vols, 0);           /* straight into the folder you were in (it reopens there) */
         log_printf("ui: resumed in %s", g_cfg.browse);
     }
+    nav_kids();                          /* (kids mode from power-on, when Settings has it: no idle screen) */
     nav_idle(1);                         /* the idle screen while nothing plays, a resumed folder under it too
                                             (the user's choice, 2026-12-01; Folders still opens where you were) */
     {   /* the USB block as the ROM left it, before the park (USB DAC audit D6, SoC report 6.1) */
