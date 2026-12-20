@@ -3,7 +3,8 @@
 #
 #   sim/kids/mkcards.sh OUT_DIR
 #
-# Writes OUT_DIR/cards/ (the folder tree) and OUT_DIR/internal.img (sim/mkimage.sh). Each card is a
+# Writes OUT_DIR/cards/ (the folder tree, with GILB.TXT set to kids=on) and OUT_DIR/internal.img
+# (sim/mkimage.sh). Each card is a
 # folder in KAARTEN/ with short sine-tone MP3s and, from sim/kids/covers/<name>.png, its
 # cover112.rgb and cover56.rgb (tools/make_covers.py). The card "Geen cover" has none on purpose.
 # Track counts cover the card screen's cases: a few dots, many dots, and more than 12 (the bar).
@@ -38,6 +39,10 @@ for spec in zon:3:330 boot:8:392 kat:6:440 ster:14:494 maan:4:262 muziek:5:523 "
     done
     [ -f "$here/covers/$name.png" ] && cp "$here/covers/$name.png" "$dir/cover.png"
 done
+
+# Start in kids mode. Settings go in before the image is made: editing a FAT image with mtools while a
+# simulator has it open corrupts it.
+printf 'kids=on\n' > "$out/cards/GILB.TXT"
 
 python3 "$repo/tools/make_covers.py" "$out/cards" --force
 sh "$repo/sim/mkimage.sh" "$out/cards" "$out/internal.img"
