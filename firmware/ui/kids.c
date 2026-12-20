@@ -6,6 +6,12 @@
  * card screen (the cover left; right of it the card name, the track title, "x / y" and a dot per track;
  * the progress bar and both times under; BACK / MENU step the track, PLAY pauses, BACK held goes back).
  * The volume keys work on both screens: a band of ten steps for 2 s; the cap is player_volume_cap's.
+ * The screensaver: when the screen would go off (no key for the screen-off time) the screen stays on, dimmed
+ * to the lowest backlight, and shows what plays (cover, card, title, a progress line, the time) or, when
+ * nothing plays and the time is known, a big clock; it is drawn again only when the track, play / pause, the
+ * battery step or the minute changes, and the first key only brings the card screen back. kids_saver_off
+ * minutes later (1 when paused) the screen goes off for real (services/power.c). Power off shows the moon
+ * (kids_off), after the empty battery when the battery is the reason.
  * In the kids overlay (OVL_TEXT tags: the file stays link-time optimised), through
  * startup/ap_ovl.c's gates ap_kids_draw / ap_kids_key / ap_kids_tick. The mode itself (g_kids) is
  * ui/nav.c's.
@@ -31,12 +37,14 @@
 #include "player.h"
 #include "services/ovl.h"
 #include "services/power.h"
+#include "services/wallclock.h"
 #include "services/queue.h"
 #include "services/tags.h"
 #include "theme/theme.h"
 #include "ui/frame.h"
 #include "ui/nav.h"
 #include "ui/ui.h"
+#include "ui/seg.h"
 
 #define CARD_X 104
 #define CARD_Y 20                        /* the empty card's */
@@ -87,6 +95,8 @@ static uint32_t s_vol_t;                 /* the last VOL press (ev->t_ms) and th
 static int16_t s_vol_was;
 static uint8_t s_bat;                    /* the battery icon as drawn: segments - 1 | cable << 2 */
 static uint16_t s_sig;                   /* what the screen shows of the player: state and track (kids_tick) */
+static uint8_t s_sv;                     /* the saver: bit 0 showing, bit 1 its waking key is still down (eaten) */
+static uint32_t s_ssig;                  /* what it shows: state, track, battery step, minute */
 
 /* A dashed line of len px along x (horizontal) or y, LINE px thick. */
 OVL_TEXT(kids) static void dashed(int x, int y, int len, int horizontal, uint16_t c)
@@ -205,23 +215,25 @@ OVL_TEXT(kids) static uint16_t blend(uint16_t fg, uint16_t bg, uint32_t a)
     return (uint16_t)(r | r >> 16);
 }
 
-/* Radius 8 (cards) and radius 3 (dots): columns a row loses at each end, by its distance from the
- * nearest edge. */
+/* Radius 8 (cards), 6 (the saver's cover) and 3 (dots): columns a row loses at each end, by its distance
+ * from the nearest edge. */
 static const uint8_t k_inset8[8] OVL_RODATA(kids) = { 5, 3, 2, 1, 1, 0, 0, 0 };
+static const uint8_t k_inset6[6] OVL_RODATA(kids) = { 4, 2, 1, 1, 0, 0 };
 static const uint8_t k_inset3[6] OVL_RODATA(kids) = { 2, 1, 0, 0, 1, 2 };
 static const uint16_t k_hues[8] OVL_RODATA(kids) = { 0xFB0C, 0xFCE8, 0xFE87, 0x4E4C, 0x2636, 0x44DF, 0xA37F, 0xFB56 };
 
-/* The "no cover" tile's pixel: the card's colour with a white disc (diameter 56) at 25 %. */
-OVL_TEXT(kids) static uint16_t tile_px(int lx, int ly, uint16_t col)
+/* The "no cover" tile's pixel (sz px square): the card's colour with a white disc (diameter sz / 2) at 25 %. */
+OVL_TEXT(kids) static uint16_t tile_px(int lx, int ly, uint16_t col, int sz)
 {
-    int dx = 2 * lx - (CARD_S - 1), dy = 2 * ly - (CARD_S - 1);
+    int dx = 2 * lx - (sz - 1), dy = 2 * ly - (sz - 1);
 
-    return dx * dx + dy * dy <= 56 * 56 ? blend(0xFFFF, col, 8) : col;
+    return dx * dx + dy * dy <= sz * sz / 4 ? blend(0xFFFF, col, 8) : col;
 }
 
 #define ROWS_AT_ONCE 8                   /* a band's cover rows read in two goes (1.8 KB of stack) */
 
-/* One card: arg = card index | dim << 5 | paused << 6 | (x + 64) << 7. Its cover112.rgb is streamed from the file as
+/* One card: arg = card index | dim << 5 | paused << 6 | (x + 64) << 7 | small << 16 (the saver's 56 px cover:
+ * cover56.rgb, radius 6). Its cover112.rgb is streamed from the file as
  * each band is drawn (no picture in RAM; as ui/nav.c's album grid); a folder without a usable one gets
  * the tile. Corners in the background colour; dimmed: mixed toward it; paused: 45 % black over it.
  * The box's top is the card's (the carousel and the card screen differ). If the listing is not ours any
@@ -230,7 +242,9 @@ OVL_TEXT(kids) static void card_band(const display_band_t *b)
 {
     uint16_t rows[ROWS_AT_ONCE * CARD_S];
     int idx = (int)(b->arg & 31u), dim = (int)(b->arg >> 5 & 1u), paused = (int)(b->arg >> 6 & 1u);
-    int x0 = (int)(b->arg >> 7) - 64;
+    int x0 = (int)(b->arg >> 7 & 511u) - 64, small = (int)(b->arg >> 16 & 1u);
+    int sz = small ? CARD_S / 2 : CARD_S, rad = small ? 6 : 8;
+    const uint8_t *tab = small ? k_inset6 : k_inset8;
     uint16_t bg = T->background, col;
     const char *name;
     uint32_t h = 2166136261u;
@@ -244,34 +258,34 @@ OVL_TEXT(kids) static void card_band(const display_band_t *b)
     for (const char *c = name; *c; c++)
         h = (h ^ (uint8_t)*c) * 16777619u;
     col = k_hues[h >> 16 & 7u];
-    snprintf(path, sizeof path, CARDS_DIR "/%s/" COVER_NAME, name);
+    snprintf(path, sizeof path, CARDS_DIR "/%s/%s", name, small ? "cover56.rgb" : COVER_NAME);
     f = fs_open_read(path);
-    if (f && (fs_file_size(f) != CARD_S * CARD_S * 2 || fs_seek(f, (long)(b->ya - b->y0) * CARD_S * 2) < 0)) {
+    if (f && (fs_file_size(f) != sz * sz * 2 || fs_seek(f, (long)(b->ya - b->y0) * sz * 2) < 0)) {
         fs_close(f);
         f = NULL;
     }
     for (int y = b->ya; y <= b->yb; y++) {
         uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
-        int ly = y - b->y0, r = ly < 8 ? ly : ly >= CARD_S - 8 ? CARD_S - 1 - ly : 8;
-        int inset = r < 8 ? k_inset8[r] : 0;
+        int ly = y - b->y0, r = ly < rad ? ly : ly >= sz - rad ? sz - 1 - ly : rad;
+        int inset = r < rad ? tab[r] : 0;
         const uint16_t *src = NULL;
 
         if (f && (y - b->ya) % ROWS_AT_ONCE == 0) {
             int n = b->yb - y + 1 < ROWS_AT_ONCE ? b->yb - y + 1 : ROWS_AT_ONCE;
 
-            have = fs_read(f, rows, (unsigned long)n * CARD_S * 2u) == (long)n * CARD_S * 2;
+            have = fs_read(f, rows, (unsigned long)n * sz * 2u) == (long)n * sz * 2;
         }
         if (f && have)
-            src = rows + (y - b->ya) % ROWS_AT_ONCE * CARD_S;
+            src = rows + (y - b->ya) % ROWS_AT_ONCE * sz;
         for (int x = b->cx0; x <= b->cx1; x++) {
             int lx = x - x0;
             uint16_t p;
 
-            if (lx < inset || lx >= CARD_S - inset) {
+            if (lx < inset || lx >= sz - inset) {
                 row[x] = bg;
                 continue;
             }
-            p = src ? src[lx] : tile_px(lx, ly, col);
+            p = src ? src[lx] : tile_px(lx, ly, col, sz);
             row[x] = dim ? blend(p, bg, DIM_A) : paused ? blend(p, 0, 18) : p;
         }
     }
@@ -549,12 +563,234 @@ OVL_TEXT(kids) static void vol_band(void)
     }
 }
 
+/* ---- the screensaver and the clock ------------------------------------------------------------- */
+
+#define SV_COVER_X 36                    /* the saver's cover (56 px) and its text column */
+#define SV_COVER_Y 36
+#define SV_COL_X 120
+#define SV_COL_W 180
+#define SV_BAR_Y 104
+#define SV_MIN_PAUSED 1u                 /* minutes a paused (or stopped) player's screen stays up */
+#define SV_NEVER 0x7FFFFFFFu             /* ms: no screen-off */
+
+/* "7:45" (or "07:45" on the 24 h clock) of the wall clock; 0 while the time is not known. */
+OVL_TEXT(kids) static int hm_str(char *o, int cap)
+{
+    uint32_t s;
+    unsigned h;
+
+    if (wallclock_now(&s))
+        return 0;
+    h = (unsigned)(s / 3600u % 24u);
+    if (g_cfg.clock != CFG_CLOCK_24)
+        h = (h + 11u) % 12u + 1u;
+    snprintf(o, (unsigned)cap, g_cfg.clock == CFG_CLOCK_24 ? "%02u:%02u" : "%u:%02u", h, (unsigned)(s / 60u % 60u));
+    return 1;
+}
+
+/* What the saver shows: 1 what plays, 2 the paused one, 3 the clock (nothing plays, the time is known),
+ * 0 nothing: the screen goes off at the screen-off time as it always did. */
+OVL_TEXT(kids) static int saver_mode(void)
+{
+    char t[8];
+    int st = pstate();
+
+    return st ? st : hm_str(t, sizeof t) ? 3 : 0;
+}
+
+/* The big clock: seven-segment digits 44 x 78, stroke 9, centred; the unlit segments faint. */
+OVL_TEXT(kids) static void big_clock(void)
+{
+    char t[8];
+
+    if (!hm_str(t, sizeof t))
+        return;
+    seg_draw((DISPLAY_W - ((int)strlen(t) - 1) * 53 - 9) / 2, (DISPLAY_H + 78) / 2, 44, 78, 9, t, T->text, T->surface);
+}
+
+/* What plays, small: the cover left, the card's name, the title (two lines), a thin progress line (to
+ * where it is now), the time bottom left. Paused: the cover dimmed with the play badge on it. */
+OVL_TEXT(kids) static void saver_playing(int paused)
+{
+    track_info_t ti;
+    char t[sizeof ti.title], b[sizeof ti.title];
+    text_line_t ln[2];
+    const font_t *f;
+    int idx = -1, k;
+
+    cards_need();
+    for (int i = 0; s_ok && i < s_n; i++)
+        if (is_playing(i))
+            idx = i;
+    if (idx >= 0) {
+        display_custom(SV_COVER_X, SV_COVER_Y, SV_COVER_X + 55, SV_COVER_Y + 55, card_band,
+                       (uint32_t)idx | (uint32_t)paused << 6 | (uint32_t)(SV_COVER_X + 64) << 7 | 1u << 16, 1);
+        label(&font_m13, SV_COL_X, 30, SV_COL_W, 0, dirlist_name(idx), T->text_dim);
+    }
+    if (paused)
+        disc_at(SV_COVER_X + 16, SV_COVER_Y + 16, 24, 1, 0);
+    player_get_track(&ti);
+    split_name(ti.title, !ti.artist[0], t, sizeof t);
+    f = look_font(t, &font_t17);
+    k = text_wrap(f, t, -1, SV_COL_W, 2, ln);
+    for (int i = 0; i < k; i++) {
+        memcpy(b, t + ln[i].off, ln[i].len);
+        b[ln[i].len] = 0;
+        label(f, SV_COL_X, 50 + 20 * i, SV_COL_W, 0, b, T->text);
+    }
+    ui_fill(SV_COL_X, SV_BAR_Y, SV_COL_W, 2, T->divider);
+    ui_fill(SV_COL_X, SV_BAR_Y, prog_px() * SV_COL_W / PROG_W, 2, T->text_dim);
+    if (hm_str(b, sizeof b))
+        label(&font_b13, 24, 138, 100, 0, b, T->text_dim);
+}
+
+OVL_TEXT(kids) static void saver_draw(void)
+{
+    int mode = saver_mode();
+
+    s_bat = bat_state();
+    bat_draw();
+    if (mode == 3)
+        big_clock();
+    else if (mode)
+        saver_playing(mode == 2);
+}
+
+/* The key that wakes the saver: back to the screen the child had, at the user's brightness. */
+OVL_TEXT(kids) static void saver_end(void)
+{
+    power_saver(0, 0);
+    log_printf("kids: saver off");
+    ui_invalidate_all();
+}
+
+/* Every tick: does the screen show the saver, and how long may it stay up (power_saver). Redraws only
+ * when what it shows changes. */
+OVL_TEXT(kids) static void saver_tick(void)
+{
+    uint32_t off_s = config_screen_off_s(), extra = 0, sig, s;
+    int mode = yields() || !off_s ? 0 : saver_mode();
+    int want = mode && power_key_idle_ms() >= off_s * 1000u;
+
+    if (s_sv == 2 && power_key_idle_ms() > 2000u)
+        s_sv = 0;                        /* (a waking key's release that never came) */
+    if (mode)
+        extra = mode == 2 ? SV_MIN_PAUSED * 60000u : g_cfg.kids_saver_off ? g_cfg.kids_saver_off * 60000u : SV_NEVER;
+    sig = (uint32_t)mode | (uint32_t)(queue_pos() & 0x1FF) << 2 | (uint32_t)bat_state() << 11;
+    if (!wallclock_now(&s))
+        sig |= s / 60u << 16;
+    if (s_gen != g_dl_gen)
+        sig = ~sig;                      /* (the cover's listing is not ours: draw again) */
+    if (want != (s_sv & 1)) {
+        s_sv = (uint8_t)want;
+        log_printf("kids: saver %s, mode %d, off %u s later", want ? "on" : "off", mode, (unsigned)(extra / 1000u));
+        ui_invalidate_all();
+    } else if (want && sig != s_ssig) {
+        ui_invalidate_all();
+    }
+    s_ssig = sig;
+    power_saver(want, extra);
+}
+
+/* ---- power off --------------------------------------------------------------------------------- */
+
+/* Is pixel (x, y) in a w x h rectangle with corners of radius r? */
+OVL_TEXT(kids) static int in_rr(int x, int y, int w, int h, int r)
+{
+    int ex, ey;
+
+    if (x < 0 || y < 0 || x >= w || y >= h)
+        return 0;
+    ex = x < r ? 2 * (r - x) - 1 : x >= w - r ? 2 * (x - (w - r)) + 1 : 0;
+    ey = y < r ? 2 * (r - y) - 1 : y >= h - r ? 2 * (y - (h - r)) + 1 : 0;
+    return ex * ex + ey * ey <= 4 * r * r;
+}
+
+/* The empty battery's outline: 108 x 56, 6 px thick, radius 10 (arg unused). */
+OVL_TEXT(kids) static void batt_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+        int ly = y - b->y0;
+
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            int lx = x - b->x0;
+
+            if (in_rr(lx, ly, 108, 56, 10) && !in_rr(lx - 6, ly - 6, 96, 44, 4))
+                row[x] = T->danger;
+        }
+    }
+}
+
+#define MOON_BG 0x194B                   /* #1F2A5A */
+#define MOON_FG 0xF735                   /* #F5E6A8 */
+
+/* The moon card (112 px, radius 8): a crescent of two circles and two stars. */
+OVL_TEXT(kids) static void moon_band(const display_band_t *b)
+{
+    for (int y = b->ya; y <= b->yb; y++) {
+        uint16_t *row = b->band + (y - b->band_y) * DISPLAY_W;
+        int ly = y - b->y0;
+
+        for (int x = b->cx0; x <= b->cx1; x++) {
+            int lx = x - b->x0, ax = lx - 50, ay = ly - 58, bx = lx - 64, by = ly - 48;
+
+            if (!in_rr(lx, ly, CARD_S, CARD_S, 8))
+                continue;
+            row[x] = (ax * ax + ay * ay <= 30 * 30 && bx * bx + by * by > 26 * 26) ||
+                     (lx >= 84 && lx < 87 && ly >= 26 && ly < 29) || (lx >= 20 && lx < 23 && ly >= 22 && ly < 25) ?
+                     MOON_FG : MOON_BG;
+        }
+    }
+}
+
+/* A "Z" of s px, stroke t: two bars and the diagonal between them. */
+OVL_TEXT(kids) static void zed(int x, int y, int s, int t, uint16_t c)
+{
+    ui_fill(x, y, s, t, c);
+    ui_fill(x, y + s - t, s, t, c);
+    for (int i = 0; i < s - 2 * t; i++)
+        ui_fill(x + (s - t) * (s - 2 * t - 1 - i) / (s - 2 * t - 1), y + t + i, t, 1, c);
+}
+
+/* The power-off pictures, drawn and flushed here (the main loop is not running): the empty battery, its
+ * one segment blinking for 1.5 s, or the moon with its Z z z for about half a second more than the 0.5 s
+ * power_off waits. 1 when drawn. */
+OVL_TEXT(kids) int kids_off(int battery)
+{
+    power_saver(0, 0);
+    if (battery) {
+        for (int i = 0; i < 6; i++) {    /* 250 ms on, 250 ms off, ... */
+            display_clear(T->background);
+            display_custom(100, 55, 207, 110, batt_band, 0, 0);
+            ui_fill(212, 73, 10, 20, T->danger);
+            if (!(i & 1))
+                ui_fill(114, 69, 22, 28, T->danger);
+            display_flush_rows(0, DISPLAY_H - 1);
+            delay_ms(250);
+        }
+        return 1;
+    }
+    display_clear(T->background);
+    display_custom(104, 22, 104 + CARD_S - 1, 22 + CARD_S - 1, moon_band, 0, 0);
+    zed(226, 52, 22, 4, T->text);
+    zed(252, 36, 17, 3, T->text_dim);
+    zed(276, 22, 13, 2, T->text_dim);
+    display_flush_rows(0, DISPLAY_H - 1);
+    delay_ms(500);
+    return 1;
+}
+
 /* 1 when drawn; 0 when a page of the normal UI is on top (it draws itself). */
 OVL_TEXT(kids) int kids_draw(void)
 {
     if (yields())
         return 0;
     ui_fill(0, 0, DISPLAY_W, DISPLAY_H, T->background);
+    if (s_sv & 1) {
+        saver_draw();
+        return 1;
+    }
     s_bat = bat_state();
     bat_draw();
     cards_need();
@@ -642,6 +878,12 @@ OVL_TEXT(kids) int kids_key(const input_event_t *ev)
 
     if (yields())
         return 0;
+    if (s_sv && ev->gesture != IG_END) {  /* the saver: its waking key does nothing else (not even its release) */
+        if (s_sv & 1)
+            saver_end();
+        s_sv = ev->gesture == IG_TAP || ev->gesture == IG_RELEASE ? 0 : 2;
+        return 1;
+    }
     if (ev->gesture == IG_CHORD) {       /* VOL+ then VOL-: the first press's step undone (nav_key's, as the
                                           * pages': the volume it had, whatever the cap did to it) */
         if (s_vol_at && ev->t_ms - s_vol_t < 600u)
@@ -739,6 +981,9 @@ OVL_TEXT(kids) void kids_tick(void)
     uint32_t held = input_held_ms(KEY_MENU);
     uint8_t step = (uint8_t)(!s_layer_at ? 0 : held < PARENT_EXIT_MS ? held / 100u : PARENT_EXIT_MS / 100u);
 
+    saver_tick();
+    if (s_sv & 1)
+        return;                          /* (the saver redraws itself) */
     follow();
     if (bat_state() != s_bat && power_screen_on() && !yields()) {
         s_bat = bat_state();
@@ -759,6 +1004,7 @@ OVL_TEXT(kids) void kids_tick(void)
         return;
     s_layer_at = 0;
     frame_layer(NULL);
+    power_saver(0, 0);
     g_kids = 0;                          /* (g_cfg.kids stays: kids mode again at the next power-on) */
     g_idle = 0;
     s_ok = 0;                            /* (the cards read again next time) */

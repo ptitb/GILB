@@ -34,6 +34,8 @@ static int s_screen = 1, s_state = -1;
 static uint16_t s_cable_pct;            /* the percent shown on the cable: it never falls there */
 static uint32_t s_out_ms;               /* when the cable came out (0: not since the start) */
 static uint8_t s_say;                   /* a cable change: log the next reading */
+static uint8_t s_dim;                   /* the kids saver: dimmest backlight, core A at 50 MHz, screen still on */
+static uint32_t s_extra_ms;             /* ... and how long it may stay up past the screen-off time */
 
 static unsigned pct10(unsigned mv)
 {
@@ -203,6 +205,7 @@ void power_screen(int on)
         return;
     s_screen = on;
     if (on) {
+        s_dim = 0;
         set_state(g_cfg.cpu ? ST_MAX : ST_UI);   /* the clock first: the PWM period follows pclk */
         backlight_set(k_duty[(g_cfg.brightness - 1u) % 8u]);
         log_printf("ui: screen on");
@@ -216,6 +219,18 @@ void power_brightness_changed(void)
 {
     if (s_screen)
         backlight_set(k_duty[(g_cfg.brightness - 1u) % 8u]);
+}
+
+/* Kids mode's screensaver (ui/kids.c): dim = the lowest brightness's duty and the idle clock (pclk stays
+ * 50 MHz either way: the PWM is unaffected), extra_ms = how long past the screen-off time before the
+ * screen goes off. Brightness steps are restored when dim ends. */
+void power_saver(int dim, uint32_t extra_ms)
+{
+    s_extra_ms = extra_ms;
+    if (dim == s_dim)
+        return;
+    s_dim = (uint8_t)dim;
+    backlight_set(k_duty[dim ? 0 : (g_cfg.brightness - 1u) % 8u]);
 }
 
 static int s_supply_off;             /* the USB DAC on the battery: VBUS is in but feeds nothing */
@@ -247,11 +262,11 @@ int power_poll(int playing, int usb_session)
         s_sample_ms = now;
         low = sample();
     }
-    if (s_screen && screen_s && now - s_key_ms >= screen_s * 1000u)
+    if (s_screen && screen_s && now - s_key_ms >= screen_s * 1000u + s_extra_ms)
         power_screen(0);
     set_state(usb_session == POWER_SESSION_DAC ? ST_DAC : usb_session ? ST_USB : usb_out_active() ? ST_USBOUT :
               g_cfg.cpu ? ST_MAX :
-              s_screen ? ST_UI : playing ? ST_DARK : ST_IDLE);
+              s_screen && !s_dim ? ST_UI : playing ? ST_DARK : ST_IDLE);
     if (low) {
         log_printf("bat: %u mV, below %u mV %u times: power off", s_bat.mv, LOW_MV, LOW_COUNT);
         return POWER_OFF_BATTERY;

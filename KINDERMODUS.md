@@ -41,6 +41,7 @@ Na het laatste nummer stopt de kaart en blijft het kaartscherm staan; PLAY start
 ```
 kids=on                 # kindermodus bij het aanzetten
 kids_vol_max=-20        # maximaal volume in dB, -90..0 (alleen hier in te stellen)
+kids_saver_off=5        # screensaver: na zoveel minuten het scherm echt uit (0 = nooit)
 ```
 
 ## Niet mogelijk op deze hardware
@@ -59,6 +60,8 @@ kids_vol_max=-20        # maximaal volume in dB, -90..0 (alleen hier in te stell
 | 4 | Kaartscherm: stippen, vorig/volgend nummer, BACK vasthouden terug; PLAY start de kaart; USB-vraag zichtbaar; tekst (naam, titel, x / y, tijd) | klaar (core A 3116 B vrij, overlay 4068 B) |
 | 5 | Volume met maximum, ook met het scherm uit; volumeband; titel als de kaart klaar is | klaar (core A 3560 B vrij, overlay 4672 B) |
 | 5b | Batterij rechtsboven in drie stappen; carrousel 3 px lager | klaar (overlay 5084 B) |
+| 7 | Systeemschermen: opstartscherm (SPLASH.RGB), screensaver (gedimd), klok, uit (maan), batterij leeg | klaar in de simulator (core A 3380 B vrij, overlay 7424 B) |
+| 8 | Koptelefoon eruit, opladen (USB-vraag alleen voor de ouder), kaart zonder liedjes, Kids mode in Settings in één keer terug | bezig |
 | 6 | `HIFIEC90.IMG` bouwen en testen op de speler | klaar: op de 8 GB-speler getest, alles werkt (eerste installatie via het updateprogramma van stock 5.1.0) |
 
 ## Bouwen en testen (macOS)

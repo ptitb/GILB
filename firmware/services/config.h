@@ -28,6 +28,7 @@ typedef struct {
     uint8_t usb, resume, strip, tags, cpu;   /* cpu: 0 auto, 1 max */
     uint8_t idle;                            /* the idle screen (ui/idle.c): 1 on */
     uint8_t kids;                            /* kids mode (ui/kids.c): 1 on, at power-on and when set */
+    uint8_t kids_saver_off;                  /* minutes the saver shows before the screen goes off, 0 = never (GILB.TXT only) */
     int8_t kids_vol_max;                     /* its volume cap, dB -90..0 (GILB.TXT only: no Settings row) */
     uint8_t keys_list, keys_vol;             /* Settings > Buttons: 1 = VOL- moves up in lists / turns the
                                               * volume up (ui/nav.h nav_kmap); the build's defaults */

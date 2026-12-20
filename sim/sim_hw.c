@@ -181,8 +181,10 @@ int panel_io_select(int path) { return 0; }
 void panel_io_poll(void) { }
 void panel_te_probe(void) { log_printf("sim: no panel TE line"); }
 
-static int s_screen = 1;
-static uint32_t s_last_key_ms;
+int g_sim_pct10 = 1000, g_sim_vbus;     /* the script's "battery" command */
+static int s_screen = 1, s_dim;
+static uint32_t s_last_key_ms, s_extra_ms;
+static const uint8_t k_duty[8] = { 99, 98, 96, 93, 88, 75, 50, 100 };   /* (services/power.c's) */
 
 void power_init(void) { s_last_key_ms = sim_now_ms(); power_brightness_changed(); }
 void power_activity(void) { s_last_key_ms = sim_now_ms(); }
@@ -195,6 +197,7 @@ void power_screen(int on)
     if (on == s_screen)
         return;
     s_screen = on;
+    s_dim = 0;
     g_sim_backlight = on ? (g_cfg.brightness ? g_cfg.brightness : 8) : 0;
     log_printf("power: screen %s", on ? "on" : "off");
 }
@@ -205,17 +208,29 @@ void power_brightness_changed(void)
         g_sim_backlight = g_cfg.brightness ? g_cfg.brightness : 8;
 }
 
-/* The screen-off timer as on the device. Auto power-off is left out: the window would close. */
+/* Kids mode's saver: the screen stays lit (the shots show no dimming: the duty is logged instead). */
+void power_saver(int dim, uint32_t extra_ms)
+{
+    s_extra_ms = extra_ms;
+    if (dim == s_dim)
+        return;
+    s_dim = dim;
+    g_sim_backlight = dim ? 1 : g_cfg.brightness ? g_cfg.brightness : 8;
+    log_printf("power: backlight duty %d (core A %s)", k_duty[dim ? 0 : (g_cfg.brightness - 1u) % 8u],
+               dim ? "50 MHz" : "200 MHz");
+}
+
+/* The screen-off timer as on the device. Auto power-off is left out: the window would close.
+ * A simulated battery at 0 % (script: battery 0) is the low-battery cut-off. */
 int power_poll(int playing, int usb_session)
 {
     uint32_t off_s = config_screen_off_s();
 
-    if (s_screen && off_s && power_key_idle_ms() >= off_s * 1000u)
+    if (s_screen && off_s && power_key_idle_ms() >= off_s * 1000u + s_extra_ms)
         power_screen(0);
-    return POWER_NONE;
+    return g_sim_pct10 == 0 && !g_sim_vbus ? POWER_OFF_BATTERY : POWER_NONE;
 }
 
-int g_sim_pct10 = 1000, g_sim_vbus;     /* the script's "battery" command */
 
 const power_battery_t *power_battery(void)
 {

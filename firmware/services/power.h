@@ -43,6 +43,9 @@ uint32_t power_key_idle_ms(void);  /* since the last key */
 int power_screen_on(void);
 void power_screen(int on);       /* backlight + core-A clock; logged */
 void power_brightness_changed(void);
+/* Kids mode's screensaver: dim = lowest backlight and the idle clock; extra_ms = the screen stays on this
+ * long past the screen-off time (0 when no saver is wanted). */
+void power_saver(int dim, uint32_t extra_ms);
 const power_battery_t *power_battery(void);
 /* "68% 3.91V", "3.91V chg", "3.91V full", or "..." before the first reading */
 const char *power_battery_text(void);

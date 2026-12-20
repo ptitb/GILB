@@ -720,18 +720,19 @@ void ap_npx_tick(void)
 /* ---- kids: the kids mode's screens (ui/kids.c, docs: KINDERMODUS.md), in the modes' window ----------- */
 
 void kids_tick(void);
-int kids_draw(void), kids_key(const input_event_t *ev);
+int kids_draw(void), kids_key(const input_event_t *ev), kids_off(int battery);
 typedef struct {
     int (*draw)(void);
     int (*key)(const input_event_t *ev);
     void (*tick)(void);
+    int (*off)(int battery);
 } kids_api_t;
-static const kids_api_t k_kids OVL_API(kids) = { kids_draw, kids_key, kids_tick };
+static const kids_api_t k_kids OVL_API(kids) = { kids_draw, kids_key, kids_tick, kids_off };
 OVL_HEADER(kids, OVL_KIDS, &k_kids);
 
 /* op 0: draw, 1 when drawn and 0 when the window can't be had (USB-C earphones streaming: the page shows
  * instead) or a page of the normal UI is on top (a question, the USB screens); 1: a key (the same 0: the
- * page gets it); 2: the tick (the parent exit). One gate for the three: resident code room. */
+ * page gets it); 2: the tick (the saver, the parent exit); 3 / 4: the power-off pictures, the empty battery / the moon (1 when drawn). One gate for the three: resident code room. */
 __attribute__((noinline)) int ap_kids_run(int op, const input_event_t *ev)
 {
     const kids_api_t *a = npx_ok() ? ovl_get(OVL_KIDS) : NULL;
@@ -744,6 +745,8 @@ __attribute__((noinline)) int ap_kids_run(int op, const input_event_t *ev)
         r = a->draw();
     else if (op == 1)
         r = a->key(ev);
+    else if (op >= 3)
+        r = a->off(op == 3);
     else
         a->tick();
     ovl_hold(-1);

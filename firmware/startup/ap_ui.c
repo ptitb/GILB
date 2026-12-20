@@ -273,12 +273,16 @@ static void power_off(const char *why)
     save_state("power off");
     if (why) {
         power_screen(1);
-        screen(why);
-        display_flush_rows(0, DISPLAY_H - 1);
-        delay_ms(1500);
+        if (!g_kids || !ap_kids_run(3, NULL)) {      /* (kids mode: the empty battery, ui/kids.c) */
+            screen(why);
+            display_flush_rows(0, DISPLAY_H - 1);
+            delay_ms(1500);
+        }
     }
-    screen("Powering off");
-    display_flush_rows(0, DISPLAY_H - 1);
+    if (!g_kids || !ap_kids_run(4, NULL)) {          /* (kids mode: the moon) */
+        screen("Powering off");
+        display_flush_rows(0, DISPLAY_H - 1);
+    }
     while (keys_power())
         cpu_wait_tick();
     delay_ms(500);
