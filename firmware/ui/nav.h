@@ -137,5 +137,6 @@ void np_act(int act, int i);              /* Now Playing's keys (also with the s
 void np_seek_cancel(void);                /* a seek being held ends without going (the chord) */
 void theme_apply(void);                   /* the colours the Look wants: LCD (Retro) or the Theme setting's */
 int np_loaded(void);
+int split_name(const char *name, int audio, char *out, int cap);   /* a file name as a title (screens.c) */
 
 #endif

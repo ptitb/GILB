@@ -165,7 +165,7 @@ static void cpy(char *dst, int cap, const char *src, int len)
 }
 
 /* A file name as a row: the extension dropped (audio), a leading track number apart ("13. Name"). */
-static int split_name(const char *name, int audio, char *out, int cap)
+int split_name(const char *name, int audio, char *out, int cap)
 {
     const char *p = name, *dot = audio ? strrchr(name, '.') : NULL;
     int num = 0, nd = 0, len;

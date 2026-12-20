@@ -1,6 +1,6 @@
 # Kindermodus voor de Echo Mini (8 GB)
 
-Doel: een eenvoudige bladerbediening voor kinderen op een SNOWSKY Echo Mini (8 GB), gebouwd op GILB. Plaatjes, geen tekst.
+Doel: een eenvoudige bladerbediening voor kinderen op een SNOWSKY Echo Mini (8 GB), gebouwd op GILB. Grote plaatjes, met een beetje tekst: de kaartnaam, de titel van het nummer, nummer x / y en de tijd.
 
 Ontwerp: Figma, pagina "UI design" in [Snowsky ECHO Mini](https://www.figma.com/design/nqOIyYe8pWv5PNLD0DXnbV/Snowsky-ECHO-Mini) (10 schermen op 320 x 170).
 
@@ -13,10 +13,10 @@ Ontwerp: Figma, pagina "UI design" in [Snowsky ECHO Mini](https://www.figma.com/
 ## Functies (eerste versie)
 1. **Kaarten:** elke map in `/Internal/KAARTEN/` is een kaart (maximaal 24, op naam gesorteerd). Het plaatje is `cover112.rgb` in de map (maak het op de pc met `tools/make_covers.py` uit een `cover.png` of `cover.jpg`). Zonder cover: een kleurvlak met een zachte cirkel.
 2. **Carrousel:** de gekozen kaart groot in het midden, de vorige en volgende half in beeld en gedimd, stippen voor de positie.
-3. **Kaartscherm:** PLAY in de carrousel start de kaart vanaf het begin en opent het kaartscherm: de cover, een stip per nummer (bij meer dan 12 een balkje) en een voortgangsbalk.
+3. **Kaartscherm:** PLAY in de carrousel start de kaart vanaf het begin en opent het kaartscherm: de cover links, rechts de tekst en een stip per nummer (bij meer dan 12 een balkje), onderaan een voortgangsbalk met de tijden.
 4. **Volume:** VOL+ en VOL- tot een maximum dat de ouder instelt.
 5. **Afgeschermd:** de normale GILB (instellingen, bibliotheek, mappen) alleen via een knopcombinatie.
-6. **Rustig scherm:** grote plaatjes en symbolen, geen tekst en geen lijsten.
+6. **Rustig scherm:** grote plaatjes en symbolen, geen lijsten. Tekst alleen voor de kaart: de naam onder de cover in de carrousel; op het kaartscherm (cover links) de kaartnaam, de titel van het nummer (maximaal twee regels), nummer x / y en de verstreken en resterende tijd. In Retro het pixel-lettertype.
 
 Niet in deze versie: dag en nacht, favorietenknop.
 
@@ -55,7 +55,7 @@ kids_vol_max=-20        # maximaal volume in dB, -90..0 (stap 5)
 | 1 | Ruimte in core A: kortere logregels (2976 naar 3496 B vrij) | klaar |
 | 2 | Skelet: instelling, overlay, haakjes, uitgang voor de ouder | klaar (core A 3152 B vrij) |
 | 3 | Carrousel met covers, bladeren, balkje voor de ouder | klaar (overlay 1624 B) |
-| 4 | Kaartscherm: stippen, vorig/volgend nummer, BACK vasthouden terug; PLAY start de kaart; USB-vraag zichtbaar | klaar (core A 3116 B vrij, overlay 3240 B) |
+| 4 | Kaartscherm: stippen, vorig/volgend nummer, BACK vasthouden terug; PLAY start de kaart; USB-vraag zichtbaar; tekst (naam, titel, x / y, tijd) | klaar (core A 3116 B vrij, overlay 4068 B) |
 | 5 | Volume met maximum, ook met het scherm uit | |
 | 6 | `HIFIEC90.IMG` bouwen en testen op de speler | |
 

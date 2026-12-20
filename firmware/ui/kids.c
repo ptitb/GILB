@@ -1,9 +1,11 @@
 /*
- * kids.c -- the kids mode's screen (docs: KINDERMODUS.md): pictures and no text, a child browses with
- * the buttons. The card carousel: every folder of /Internal/KAARTEN is a card, its cover112.rgb the
- * picture; BACK and MENU step to the previous and the next card. No cards: a dashed card outline with
- * a plus sign. PLAY starts the selected card and opens the card screen (the cover, a dot per track,
- * a progress bar; BACK / MENU step the track, PLAY pauses, BACK held goes back). In the kids overlay (OVL_TEXT tags: the file stays link-time optimised), through
+ * kids.c -- the kids mode's screen (docs: KINDERMODUS.md): mostly pictures, a little text, a child browses
+ * with the buttons. The card carousel: every folder of /Internal/KAARTEN is a card, its cover112.rgb the
+ * picture and the folder's name under the selected one; BACK and MENU step to the previous and the next
+ * card. No cards: a dashed card outline with a plus sign. PLAY starts the selected card and opens the
+ * card screen (the cover left; right of it the card name, the track title, "x / y" and a dot per track;
+ * the progress bar and both times under; BACK / MENU step the track, PLAY pauses, BACK held goes back).
+ * In the kids overlay (OVL_TEXT tags: the file stays link-time optimised), through
  * startup/ap_ovl.c's gates ap_kids_draw / ap_kids_key / ap_kids_tick. The mode itself (g_kids) is
  * ui/nav.c's.
  *
@@ -19,6 +21,7 @@
 #include "audio/audio.h"
 #include "drivers/clock.h"
 #include "drivers/display.h"
+#include "services/config.h"
 #include "services/dirlist.h"
 #include "services/fs.h"
 #include "services/input.h"
@@ -33,7 +36,9 @@
 #include "ui/ui.h"
 
 #define CARD_X 104
-#define CARD_Y 20
+#define CARD_Y 20                        /* the empty card's */
+#define CAR_Y 14                         /* the carousel's cards */
+#define NAME_Y 131                       /* the card name under the selected one: its box's top */
 #define CARD_S 112                       /* the card is square */
 #define DASH_ON 8
 #define DASH_PERIOD 14
@@ -43,14 +48,19 @@
 #define COVER_NAME "cover112.rgb"
 #define MAX_CARDS 24
 #define DIM_A 11                         /* a dimmed card: 11/32 (35 %) card, the rest background */
-#define DOT_Y 150
+#define DOT_Y 156
 #define DOT_H 6
-#define SCREEN_Y 8                       /* the card screen's cover */
-#define TDOT_Y 134                       /* its track dots (the current one 2 px higher), or the bar */
-#define PROG_X 40
-#define PROG_Y 156
-#define PROG_W 240
+#define SCREEN_X 12                      /* the card screen's cover */
+#define SCREEN_Y 12
+#define COL_X 136                        /* its text column */
+#define COL_W 172
+#define TDOT_Y 108                       /* its track dots (the current one 2 px higher), or the bar (110) */
+#define PROG_X 12
+#define PROG_Y 138
+#define PROG_W 296
 #define PROG_H 4
+#define TIME_Y 147                       /* the times' boxes' top */
+#define BAND_Y 136                       /* what a second changes: the bar and the times */
 #define MAX_DOTS 12
 #define BAR_H 20                         /* the parent exit's bar (the header's rows) */
 
@@ -60,7 +70,9 @@ static uint8_t s_gen;                    /* g_dl_gen of our listing */
 static uint8_t s_ok;                     /* the listing is of KAARTEN (0: scan it) */
 static uint8_t s_bar;                    /* the exit bar's fill, in 100 ms steps */
 static uint8_t s_card;                   /* the card screen is up (else the carousel) */
-static uint8_t s_prog;                   /* the progress bar's fill, px */
+static uint16_t s_prog;                  /* the progress bar's fill, px */
+static uint16_t s_sec;                   /* the elapsed seconds the screen shows */
+static uint16_t s_dur;                   /* the length of the track last played, s (the player forgets it when the card ends) */
 static uint16_t s_sig;                   /* what the screen shows of the player: state and track (kids_tick) */
 
 /* A dashed line of len px along x (horizontal) or y, LINE px thick. */
@@ -74,6 +86,24 @@ OVL_TEXT(kids) static void dashed(int x, int y, int len, int horizontal, uint16_
         else
             ui_fill(x, y + o, LINE, n, c);
     }
+}
+
+/* One line of text, its box's top at y, cut with "..." to w px. Retro: the pixel font when it has the
+ * glyphs (as the other screens), else f. */
+OVL_TEXT(kids) static void label(const font_t *f, int x, int y, int w, int align, const char *s, uint16_t c)
+{
+    int base;
+
+    f = look_font(s, f);
+    base = y + text_base(f);
+    ui_text(f, x, base, w, align, s, c, base - text_ink_up(f) - 1, base + text_ink_down(f) + 1);
+}
+
+/* A 4 px high bar of w px with its corners rounded off. */
+OVL_TEXT(kids) static void pill(int x, int y, int w, uint16_t c)
+{
+    ui_fill(x + 1, y, w - 2, PROG_H, c);
+    ui_fill(x, y + 1, w, PROG_H - 2, c);
 }
 
 /* ---- the cards -------------------------------------------------------------------------------- */
@@ -312,42 +342,104 @@ OVL_TEXT(kids) static int prog_px(void)
     return a.frames >= a.track.frames ? PROG_W : (int)((uint64_t)a.frames * PROG_W / a.track.frames);
 }
 
+/* The track's title (its tag, else its file name as Now Playing shows it), up to two lines of T17, then
+ * "x / y". The second line is cut with "..." when the title is longer. When the card has ended the player
+ * has no track: the queue's last one, by its file name. */
+OVL_TEXT(kids) static void track_text(int cur, int n, int done)
+{
+    track_info_t ti;
+    char t[sizeof ti.title], b[sizeof ti.title], xy[16], name[FS_NAME_MAX];
+    text_line_t ln[2];
+    const font_t *f;
+    int k;
+
+    player_get_track(&ti);
+    t[0] = 0;
+    if (!done)
+        split_name(ti.title, !ti.artist[0], t, sizeof t);
+    else if (queue_ref(queue_pos()) && fs_ref_name(queue_ref(queue_pos()), name, sizeof name) == 0)
+        split_name(name, 1, t, sizeof t);
+    f = look_font(t, &font_t17);
+    k = text_wrap(f, t, -1, COL_W, 2, ln);
+    for (int i = 0; i < k; i++) {
+        memcpy(b, t + ln[i].off, ln[i].len);
+        b[ln[i].len] = 0;
+        label(f, COL_X, 32 + 20 * i, COL_W, 0, b, T->text);
+    }
+    snprintf(xy, sizeof xy, "%d / %d", cur + 1, n);
+    label(&font_b13, COL_X, 82, COL_W, 0, xy, T->text_dim);
+}
+
+/* "m:ss" (h:mm:ss from an hour: as Now Playing's; screens.c's and lib_ui.c's are static). */
+OVL_TEXT(kids) static void clock_str(char *o, int cap, uint32_t s)
+{
+    if (s >= 3600u)
+        snprintf(o, (unsigned)cap, "%u:%02u:%02u", (unsigned)(s / 3600u), (unsigned)(s / 60u % 60u), (unsigned)(s % 60u));
+    else
+        snprintf(o, (unsigned)cap, "%u:%02u", (unsigned)(s / 60u), (unsigned)(s % 60u));
+}
+
+/* The times under the bar: elapsed left, what is left right ("-" in Retro: PX has no minus sign). */
+OVL_TEXT(kids) static void times(int done)
+{
+    track_info_t ti;
+    char a[12], r[16];
+    uint32_t dur, pos;
+    int px = g_cfg.look;
+
+    player_get_track(&ti);
+    if (!done)
+        s_dur = (uint16_t)(ti.duration_ms > 0 ? ti.duration_ms / 1000 : 0);
+    dur = s_dur;
+    pos = done ? dur : (uint32_t)(player_get_position_ms() / 1000);
+    memcpy(r, px ? "-" : "\xE2\x88\x92", px ? 2 : 4);
+    clock_str(a, sizeof a, pos);
+    clock_str(r + strlen(r), (int)sizeof r - (int)strlen(r), dur > pos ? dur - pos : 0);
+    label(&font_b13, PROG_X, TIME_Y, 100, 0, a, T->text_dim);
+    label(&font_b13, PROG_X + PROG_W - 100, TIME_Y, 100, 2, r, T->text_dim);
+}
+
 OVL_TEXT(kids) static void card_screen(void)
 {
     int st = pstate();                   /* (first: it marks the heard track in the queue) */
     int n = queue_count() - queue_first(), cur = queue_pos() - queue_first();
     int done = !st;                      /* the card ended: like paused, every track behind us */
 
-    s_prog = (uint8_t)prog_px();
+    s_prog = (uint16_t)prog_px();
+    s_sec = (uint16_t)(player_get_position_ms() / 1000);
 
-    card_at(s_sel, CARD_X, SCREEN_Y, 0, st != 1);
+    card_at(s_sel, SCREEN_X, SCREEN_Y, 0, st != 1);
     if (st != 1)
-        disc_at(CARD_X + (CARD_S - 48) / 2, SCREEN_Y + (CARD_S - 48) / 2, 48, 1, 0);
-    if (n <= 0)
-        return;
-    if (cur < 0 || cur >= n)
-        cur = n - 1;
-    if (n <= MAX_DOTS) {
-        int x = (DISPLAY_W - (14 * (n - 1) + (done ? 8 : 12))) / 2;
+        disc_at(SCREEN_X + (CARD_S - 48) / 2, SCREEN_Y + (CARD_S - 48) / 2, 48, 1, 0);
+    label(&font_m13, COL_X, 12, COL_W, 0, dirlist_name(s_sel), T->text_dim);
+    if (n > 0) {
+        if (cur < 0 || cur >= n)
+            cur = n - 1;
+        track_text(cur, n, done);
+        if (n <= MAX_DOTS) {
+            int x = COL_X;
 
-        for (int i = 0; i < n; i++) {
-            if (i == cur && !done) {
-                disc_at(x, TDOT_Y - 2, 12, 0, 0);
-                x += 12 + 6;
-            } else {
-                disc_at(x, TDOT_Y, 8, 0, done || i < cur ? 1 : 2);
-                x += 8 + 6;
+            for (int i = 0; i < n; i++) {
+                if (i == cur && !done) {
+                    disc_at(x, TDOT_Y - 2, 12, 0, 0);
+                    x += 12 + 6;
+                } else {
+                    disc_at(x, TDOT_Y, 8, 0, done || i < cur ? 1 : 2);
+                    x += 8 + 6;
+                }
             }
-        }
-    } else {                             /* too many for dots: a bar, filled to a marker */
-        int mx = PROG_X + (done ? PROG_W : cur * PROG_W / (n - 1));
+        } else {                         /* too many for dots: a bar, filled to a marker */
+            int mx = COL_X + (done ? COL_W : cur * COL_W / (n - 1));
 
-        ui_fill(PROG_X, 136, PROG_W, 6, T->divider);
-        ui_fill(PROG_X, 136, mx - PROG_X, 6, T->text_dim);
-        disc_at(mx - 6, 133, 12, 0, 0);
+            ui_fill(COL_X, 110, COL_W, 6, T->divider);
+            ui_fill(COL_X, 110, mx - COL_X, 6, T->text_dim);
+            disc_at(mx - 6, 107, 12, 0, 0);
+        }
     }
-    ui_fill(PROG_X, PROG_Y, PROG_W, PROG_H, T->bar_track);
-    ui_fill(PROG_X, PROG_Y, done ? PROG_W : s_prog, PROG_H, T->bar_fill);
+    pill(PROG_X, PROG_Y, PROG_W, T->bar_track);
+    if (done || s_prog >= 2)
+        pill(PROG_X, PROG_Y, done ? PROG_W : s_prog, T->bar_fill);
+    times(done);
 }
 
 /* 1 when drawn; 0 when a page of the normal UI is on top (it draws itself). */
@@ -371,16 +463,17 @@ OVL_TEXT(kids) int kids_draw(void)
         if (n > 1) {                     /* (two cards: the other one on both sides) */
             int l = (s_sel + n - 1) % n, r = (s_sel + 1) % n;
 
-            card_at(l, -40, CARD_Y, 1, 0);
-            card_at(r, DISPLAY_W - 72, CARD_Y, 1, 0);
+            card_at(l, -40, CAR_Y, 1, 0);
+            card_at(r, DISPLAY_W - 72, CAR_Y, 1, 0);
             if (is_playing(l))
-                disc_at(-40 + 84, CARD_Y + 6, 24, 1, 0);
+                disc_at(-40 + 84, CAR_Y + 6, 24, 1, 0);
             if (is_playing(r))
-                disc_at(DISPLAY_W - 72 + 84, CARD_Y + 6, 24, 1, 0);
+                disc_at(DISPLAY_W - 72 + 6, CAR_Y + 6, 24, 1, 0);      /* (only 72 px of it show: the badge at its left) */
         }
-        card_at(s_sel, CARD_X, CARD_Y, 0, 0);
+        card_at(s_sel, CARD_X, CAR_Y, 0, 0);
         if (is_playing(s_sel))
-            disc_at(CARD_X + 84, CARD_Y + 6, 24, 1, 0);
+            disc_at(CARD_X + 84, CAR_Y + 6, 24, 1, 0);
+        label(&font_m13, 40, NAME_Y, DISPLAY_W - 80, 1, dirlist_name(s_sel), T->text);
         display_custom((DISPLAY_W - w) / 2, DOT_Y, (DISPLAY_W - w) / 2 + w - 1, DOT_Y + DOT_H - 1, dots_band,
                        (uint32_t)s_sel, 0);
     }
@@ -496,10 +589,12 @@ OVL_TEXT(kids) static void follow(void)
         ui_invalidate_all();
     } else if (s_card) {
         int px = prog_px();
+        uint16_t sec = (uint16_t)(player_get_position_ms() / 1000);
 
-        if (px != s_prog) {
-            s_prog = (uint8_t)px;
-            ui_invalidate(PROG_X, PROG_Y, PROG_X + PROG_W - 1, PROG_Y + PROG_H - 1);
+        if (px != s_prog || sec != s_sec) {
+            s_prog = (uint16_t)px;
+            s_sec = sec;
+            ui_invalidate(0, BAND_Y, DISPLAY_W - 1, DISPLAY_H - 1);
         }
     }
 }
