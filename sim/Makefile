@@ -24,6 +24,11 @@ OBJ     := $(OUT)/obj-$(BOARD)$(if $(filter 1,$(REVERSE_LISTS)),-rl)$(if $(filte
 CC      ?= cc
 SDL_CFLAGS := $(shell sdl2-config --cflags)
 SDL_LIBS   := $(shell sdl2-config --libs)
+# macOS: Apple's linker refuses an undefined weak symbol, which ELF resolves to NULL. ap_ui.c's
+# sd_write is one (the simulator has no card writer); leave it to load time, where it binds to NULL.
+ifeq ($(shell uname -s),Darwin)
+SDL_LIBS   += -Wl,-U,_sd_write
+endif
 
 # The firmware is written for a 32-bit Cortex-M3 and built with lenient warnings (ap.mk). On a
 # 64-bit PC the dangerous ones (a pointer through an int, a function used without a prototype)
@@ -67,7 +72,9 @@ SIM_OBJS := $(patsubst %.c,$(OBJ)/sim/%.o,$(SIM_SRCS))
 # Two firmware files need a small change to build for a PC; it is made on a copy at build time
 # (the firmware source is never edited):
 #   startup/ap_ovl.c  -- an overlay header stores the link's ABI address in a uint32_t, which is
-#                        not a constant on a 64-bit host: the copy stores 0 (sim_ovl.c ignores it)
+#                        not a constant on a 64-bit host: the copy stores 0 (sim_ovl.c ignores it);
+#                        its ELF section names are dropped too (Mach-O on macOS refuses them, and
+#                        sim_ovl.c finds the headers by symbol)
 #   drivers/panel_io_sim.c -- its keys, clock and delay are fixed values for the tests; renamed
 #                        here so sim_hw.c gives the live ones (the keyboard, the real clock)
 GEN_OBJS := $(OBJ)/gen/ap_ovl.o $(OBJ)/gen/panel_io_sim.o
@@ -90,7 +97,9 @@ $(OBJ)/sim/%.o: %.c
 
 $(OBJ)/gen/ap_ovl.c: $(FW)/startup/ap_ovl.c
 	@mkdir -p $(dir $@)
-	sed 's/(uint32_t)__ovl_abi/0u/' $< > $@
+	sed -e 's/(uint32_t)__ovl_abi/0u/' \
+	    -e 's/section("[^)]*), used/used/' \
+	    -e 's/__attribute__((section("[^)]*)))//' $< > $@
 
 $(OBJ)/gen/ap_ovl.o: $(OBJ)/gen/ap_ovl.c
 	$(CC) $(CFLAGS) -I$(FW)/startup -c $< -o $@

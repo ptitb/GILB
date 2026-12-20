@@ -46,12 +46,17 @@ enum { OVL_NONE = 0, OVL_USBDAC, OVL_USBOUT, OVL_DEV, OVL_FSW, OVL_LIB, OVL_LIBT
  * A string it shares with resident code is emitted once per compiled unit: the LTO link compiles each
  * function apart (-flto-partition=max, the Makefile), so each keeps its own copy. LTO=0 compiles a
  * file as one unit, so there its strings stay resident (a section name GCC derives no .rodata from). */
-#ifdef OVL_STR_RESIDENT
+#if defined(RECHORD_SIM)
+/* The simulator links everything resident, and Mach-O (macOS) refuses ELF section names. */
+#define OVL_TEXT(name)
+#define OVL_RODATA(name)
+#elif defined(OVL_STR_RESIDENT)
 #define OVL_TEXT(name)   __attribute__((section(".ovl_text_" #name)))
+#define OVL_RODATA(name) __attribute__((section(".rodata.ovl_" #name)))
 #else
 #define OVL_TEXT(name)   __attribute__((section(".text.ovl_" #name)))
-#endif
 #define OVL_RODATA(name) __attribute__((section(".rodata.ovl_" #name)))
+#endif
 
 /* The first bytes of every overlay (startup/ap_ovl.c, placed first by firmware_ap.ld). */
 typedef struct {
